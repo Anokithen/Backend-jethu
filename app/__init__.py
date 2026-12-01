@@ -1,0 +1,80 @@
+import os
+
+import click
+from flask import Flask, jsonify
+from sqlalchemy import text
+
+from app.config import Config
+from app.extensions import cors, db, jwt, migrate
+
+
+def create_app(config_class=Config):
+    app = Flask(__name__)
+    app.config.from_object(config_class)
+
+    db.init_app(app)
+    jwt.init_app(app)
+    migrate.init_app(app, db)
+    cors.init_app(
+        app,
+        resources={r"/api/*": {"origins": app.config["FRONTEND_ORIGINS"]}},
+        methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
+
+    from app import models  # noqa: F401
+    from app.routes import register_routes
+
+    register_routes(app)
+
+    @app.cli.command("seed-admin")
+    @click.option("--email", envvar="ADMIN_EMAIL", required=True, help="Email for the initial administrator.")
+    @click.option("--password", envvar="ADMIN_PASSWORD", required=True, help="Initial administrator password.")
+    @click.option("--name", envvar="ADMIN_NAME", default="Store Administrator", show_default=True)
+    def seed_admin(email, password, name):
+        """Create the initial administrator directly in the database."""
+        from werkzeug.security import generate_password_hash
+        from app.models.user import User
+
+        normalized_email = email.strip().lower()
+        if len(password) < 12:
+            raise click.ClickException("ADMIN_PASSWORD must contain at least 12 characters.")
+        if User.query.filter_by(email=normalized_email).first():
+            raise click.ClickException("An account with this email already exists; no account was changed.")
+        user = User(name=name.strip(), email=normalized_email, password_hash=generate_password_hash(password), role="admin")
+        db.session.add(user)
+        db.session.commit()
+        click.echo(f"Administrator created in the database for {normalized_email}.")
+
+    @app.get("/health")
+    def health():
+        return jsonify({"status": "ok"}), 200
+
+    @app.get("/health/ready")
+    def readiness():
+        try:
+            db.session.execute(text("SELECT 1"))
+        except Exception:
+            app.logger.exception("Database readiness check failed")
+            return jsonify({"status": "not_ready"}), 503
+        return jsonify({"status": "ready"}), 200
+
+    @app.errorhandler(404)
+    def not_found(_error):
+        return jsonify({"error": "The requested resource was not found.", "error_code": "not_found"}), 404
+
+    @app.errorhandler(500)
+    def internal_error(_error):
+        db.session.rollback()
+        app.logger.exception("Unhandled application error")
+        return jsonify({"error": "An unexpected error occurred.", "error_code": "internal_error"}), 500
+
+    @app.after_request
+    def security_headers(response):
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        return response
+
+    return app
+
