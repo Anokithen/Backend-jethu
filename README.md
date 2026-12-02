@@ -34,7 +34,7 @@ The API root is `http://localhost:5000/api/v1/`. Liveness is available at `/heal
 - `CLOUDINARY_UPLOAD_TIMEOUT_SECONDS`: upload timeout (default `30` seconds).
 - `PRODUCT_IMAGE_MAX_BYTES`: maximum product image upload size (default `8` MiB).
 - `JWT_SECRET_KEY`: signing secret; set a stable, high-entropy value before enabling authentication or production deployment.
-- `FRONTEND_ORIGINS`: comma-separated allowed frontend origins; defaults to `http://localhost:3000`.
+- `FRONTEND_ORIGINS`: comma-separated allowed frontend origins; defaults to `http://localhost:3000`. Include the exact Vercel production origin (and any preview origin you use), such as `https://jethu-fashion.vercel.app`; do not include paths. Local browser testing against Railway also requires `http://localhost:3000` in this list. Changing this variable requires a Railway redeploy.
 - `MAX_CONTENT_LENGTH`: maximum request body size in bytes; defaults to 8 MiB.
 - `BREVO_API_KEY` and `EMAIL_FROM`: Brevo API v3 key and verified sender address for password reset messages. The transactional email REST endpoint uses the API key in the `api-key` header; an SMTP relay key is not interchangeable. Keep the API key only in the backend environment. Brevo rejection status and error code/message are logged server-side without logging the key or recipient.
 - `EMAIL_FROM_NAME`: sender display name (default `Jethu Fashion`).
@@ -88,13 +88,13 @@ For local development, install backend requirements, run the migration, provisio
 
 ## Product API
 
-- `GET /api/v1/products` — public catalogue; optional `category=Women|Men|Accessories` and `q=` filters; returns `{ "products": [...] }`.
+- `GET /api/v1/products` — public catalogue; optional `category=Women|Men|Accessories|Kids` and `q=` filters; returns `{ "products": [...] }`.
 - `GET /api/v1/products/<slug>` — public product detail; returns `{ "product": ... }`.
 - `POST /api/v1/products` — administrator only; creates a product and returns `{ "product": ... }` (201).
 - `PATCH /api/v1/products/<id>` — administrator only; updates supplied fields.
 - `DELETE /api/v1/products/<id>` — administrator only.
 
-Product JSON uses storefront field names (`colorName`, `isNew`, `bestSeller`). Prices are non-negative integer LKR values; images must be HTTP(S) URLs. Categories are `Women`, `Men`, and `Accessories`. Apply migrations with `flask --app run.py db upgrade` before serving product endpoints. Demo orders and checkout remain browser-local; no payment or server-side order processing is provided.
+Product JSON uses storefront field names (`colorName`, `isNew`, `bestSeller`). Prices are non-negative integer LKR values; images must be HTTP(S) URLs. Categories are `Women`, `Men`, `Accessories`, and `Kids`. Apply migrations with `flask --app run.py db upgrade` before serving product endpoints. Demo orders and checkout remain browser-local; no payment or server-side order processing is provided.
 
 Administrators can upload product photos from the product editor. The browser sends the image to `POST /api/v1/products/upload-image` with the administrator access token; the backend validates JPEG, PNG, and WebP files up to 8 MiB and uploads them to Cloudinary. Configure the Cloudinary credentials in the backend `.env`; the API secret stays server-side. The response contains the Cloudinary HTTPS image URL, which the editor uses for the product preview.
 

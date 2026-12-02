@@ -17,7 +17,7 @@ FIELDS = {
     "description": "description", "material": "material", "fit": "fit",
 }
 REQUIRED = ("slug", "name", "category", "price", "image")
-CATEGORIES = {"Women", "Men", "Accessories"}
+CATEGORIES = {"Women", "Men", "Accessories", "Kids"}
 
 
 def _values(payload, partial=False):
@@ -39,7 +39,7 @@ def _values(payload, partial=False):
     if "name" in values and (not isinstance(values["name"], str) or not 1 <= len(values["name"].strip()) <= 160):
         return None, "Name must contain 1 to 160 characters."
     if "category" in values and values["category"] not in CATEGORIES:
-        return None, "Category must be Women, Men, or Accessories."
+        return None, "Category must be Women, Men, Accessories, or Kids."
     if "price" in values and (isinstance(values["price"], bool) or not isinstance(values["price"], int) or values["price"] < 0):
         return None, "Price must be a non-negative integer in LKR."
     if "image" in values and (not isinstance(values["image"], str) or not 1 <= len(values["image"]) <= 2048 or not values["image"].startswith(("https://", "http://"))):

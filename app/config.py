@@ -21,9 +21,9 @@ class Config:
     JWT_ACCESS_TOKEN_EXPIRES = int(os.getenv("JWT_ACCESS_TOKEN_EXPIRES", "3600"))
     JWT_REFRESH_TOKEN_EXPIRES = int(os.getenv("JWT_REFRESH_TOKEN_EXPIRES", str(30 * 24 * 60 * 60)))
     FRONTEND_ORIGINS = [
-        origin.strip()
+        origin.strip().rstrip("/")
         for origin in os.getenv("FRONTEND_ORIGINS", "http://localhost:3000").split(",")
-        if origin.strip()
+        if origin.strip().rstrip("/")
     ]
     MAX_CONTENT_LENGTH = int(os.getenv("MAX_CONTENT_LENGTH", str(8 * 1024 * 1024)))
     JSON_SORT_KEYS = False
