@@ -1,6 +1,6 @@
 # Jethu Fashion backend
 
-Flask API starter following the repository's `BACKEND_ARCHITECTURE_GUIDE.md`: app factory, shared extensions, versioned blueprints, thin routes, controller layer, and JSON health endpoints.
+Flask API following the repository's `BACKEND_ARCHITECTURE_GUIDE.md`: app factory, shared extensions, versioned blueprints, thin routes, controller and service layers, migrations, and JSON health endpoints. MySQL 8.0.16 or newer is the recommended database.
 
 ## Local setup
 
@@ -9,14 +9,26 @@ cd Backend-jethu
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-flask --app run.py run --debug
+python run.py
 ```
+
+`python run.py` loads `.env`, applies pending migrations automatically in local development, then starts the server. `AUTO_CREATE_TABLES=false` disables this local startup migration behavior. Production deployments should keep automatic startup migrations disabled and run `flask --app run.py db upgrade` once as a release/pre-deploy step.
 
 The API root is `http://localhost:5000/api/v1/`. Liveness is available at `/health`; database readiness is available at `/health/ready`.
 
 ## Configuration
 
-- `DATABASE_URL`: SQLAlchemy URL; defaults to a local SQLite database.
+- `DB_USERNAME`, `DB_PASSWORD`, `DB_HOST`, `DB_NAME`: MySQL connection values, read separately by `config.py`. Defaults are `root`, `root`, `localhost`, and `flask_crud_db`; local `.env` can override these values.
+- `DB_POOL_SIZE`: persistent MySQL connections per worker (default `5`).
+- `DB_MAX_OVERFLOW`: temporary connections above the pool size per worker (default `10`).
+- `DB_POOL_RECYCLE`: recycle MySQL connections after this many seconds (default `280`).
+- `DB_CONNECT_TIMEOUT`: MySQL connection timeout in seconds (default `5`).
+- `AUTO_CREATE_TABLES`: run pending Alembic migrations on direct local startup (defaults on outside Railway); production deployments should run migrations as a release step.
+- `DB_INIT_MAX_ATTEMPTS` and `DB_INIT_RETRY_SECONDS`: local database connection retry settings.
+- `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`: server-only credentials required for admin product image uploads.
+- `CLOUDINARY_PRODUCT_FOLDER`: Cloudinary folder for uploaded product images (default `jethu-fashion/products`).
+- `CLOUDINARY_UPLOAD_TIMEOUT_SECONDS`: upload timeout (default `30` seconds).
+- `PRODUCT_IMAGE_MAX_BYTES`: maximum product image upload size (default `8` MiB).
 - `JWT_SECRET_KEY`: signing secret; set a stable, high-entropy value before enabling authentication or production deployment.
 - `FRONTEND_ORIGINS`: comma-separated allowed frontend origins; defaults to `http://localhost:3000`.
 - `MAX_CONTENT_LENGTH`: maximum request body size in bytes; defaults to 8 MiB.
@@ -25,7 +37,7 @@ Public account registration creates customer accounts only. The request's `role`
 
 ## Database and administrator setup
 
-Set `DATABASE_URL` and a stable random `JWT_SECRET_KEY`, then apply the versioned schema:
+Set `DB_USERNAME`, `DB_PASSWORD`, `DB_HOST`, `DB_NAME`, and a stable random `JWT_SECRET_KEY`. Create the MySQL database named by `DB_NAME`, then apply the versioned schema:
 
 ```bash
 cd Backend-jethu
@@ -52,7 +64,23 @@ The command hashes the password, assigns the `admin` role in the database, and r
 - `GET /api/v1/auth/admin` — verifies admin access from the database.
 - `GET /api/v1/auth/admin/users` — admin-only account list without password hashes.
 
-Set `NEXT_PUBLIC_API_BASE_URL` in the frontend to the API base URL, such as `http://localhost:5000/api/v1`. Account sign-in and sign-up require the API to be running. Product CRUD and demo orders are still frontend-local and are not server-enforced yet.
+Set `NEXT_PUBLIC_API_BASE_URL` in the frontend to the API base URL, such as `http://localhost:5000/api/v1`. Account sign-in and sign-up require the API to be running. Product endpoints are available in the backend; the current storefront still uses browser-local catalogue data until its UI is connected to those endpoints. Demo orders remain browser-local.
 
 For local development, install backend requirements, run the migration, provision an administrator using the command above, and start the API on port 5000. Start the frontend with `NEXT_PUBLIC_API_BASE_URL=http://localhost:5000/api/v1`. Public frontend sign-up does not offer an administrator role and the backend always assigns `customer`; only a database administrator/seed operation can assign `admin`.
 
+
+## Product API
+
+- `GET /api/v1/products` — public catalogue; optional `category=Women|Men|Accessories` and `q=` filters; returns `{ "products": [...] }`.
+- `GET /api/v1/products/<slug>` — public product detail; returns `{ "product": ... }`.
+- `POST /api/v1/products` — administrator only; creates a product and returns `{ "product": ... }` (201).
+- `PATCH /api/v1/products/<id>` — administrator only; updates supplied fields.
+- `DELETE /api/v1/products/<id>` — administrator only.
+
+Product JSON uses storefront field names (`colorName`, `isNew`, `bestSeller`). Prices are non-negative integer LKR values; images must be HTTP(S) URLs. Categories are `Women`, `Men`, and `Accessories`. Apply migrations with `flask --app run.py db upgrade` before serving product endpoints. Demo orders and checkout remain browser-local; no payment or server-side order processing is provided.
+
+Administrators can upload product photos from the product editor. The browser sends the image to `POST /api/v1/products/upload-image` with the administrator access token; the backend validates JPEG, PNG, and WebP files up to 8 MiB and uploads them to Cloudinary. Configure the Cloudinary credentials in the backend `.env`; the API secret stays server-side. The response contains the Cloudinary HTTPS image URL, which the editor uses for the product preview.
+
+### MySQL deployment
+
+Install requirements, set `DB_USERNAME`, `DB_PASSWORD`, `DB_HOST`, `DB_NAME`, and a stable `JWT_SECRET_KEY` in the deployment environment, then run `flask --app run.py db upgrade` once as the release migration step before starting web workers. `run.py` supports `PORT` and `FLASK_DEBUG`; use Gunicorn for production rather than enabling Flask debug mode. Set `FRONTEND_ORIGINS` to the deployed frontend origin. Use a dedicated least-privilege database user. MySQL tables use InnoDB and `utf8mb4`; the migration uses enforced check constraints available in MySQL 8.0.16 and later.

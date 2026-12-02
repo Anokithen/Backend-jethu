@@ -1,11 +1,40 @@
 import os
+import time
 
 import click
+from flask_migrate import upgrade as migrate_upgrade
 from flask import Flask, jsonify
-from sqlalchemy import text
+from sqlalchemy import inspect, text
+from sqlalchemy.exc import InterfaceError, OperationalError
 
 from app.config import Config
 from app.extensions import cors, db, jwt, migrate
+
+
+def initialize_database(app):
+    """Apply tracked migrations for local direct-run startup when enabled."""
+    if not app.config.get("AUTO_CREATE_TABLES", False):
+        return
+
+    attempts = app.config["DB_INIT_MAX_ATTEMPTS"]
+    for attempt in range(1, attempts + 1):
+        try:
+            with app.app_context():
+                db.session.execute(text("SELECT 1"))
+            break
+        except (InterfaceError, OperationalError):
+            if attempt == attempts:
+                app.logger.exception("Database connection failed during initialization")
+                raise
+            app.logger.warning(
+                "Database is not reachable yet (attempt %s/%s); retrying.",
+                attempt,
+                attempts,
+            )
+            time.sleep(app.config["DB_INIT_RETRY_SECONDS"])
+
+    with app.app_context():
+        migrate_upgrade()
 
 
 def create_app(config_class=Config):
@@ -54,6 +83,11 @@ def create_app(config_class=Config):
     def readiness():
         try:
             db.session.execute(text("SELECT 1"))
+            required_tables = {"users", "products"}
+            available_tables = set(inspect(db.engine).get_table_names())
+            missing_tables = required_tables - available_tables
+            if missing_tables:
+                return jsonify({"status": "not_ready", "error": "Database migrations are required."}), 503
         except Exception:
             app.logger.exception("Database readiness check failed")
             return jsonify({"status": "not_ready"}), 503
@@ -62,6 +96,10 @@ def create_app(config_class=Config):
     @app.errorhandler(404)
     def not_found(_error):
         return jsonify({"error": "The requested resource was not found.", "error_code": "not_found"}), 404
+
+    @app.errorhandler(413)
+    def request_too_large(_error):
+        return jsonify({"error": "The uploaded file is too large.", "error_code": "request_too_large"}), 413
 
     @app.errorhandler(500)
     def internal_error(_error):

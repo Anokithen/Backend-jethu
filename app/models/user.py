@@ -16,6 +16,7 @@ class User(db.Model):
     __table_args__ = (
         db.UniqueConstraint("email", name="uq_users_email"),
         db.CheckConstraint("role IN ('customer', 'admin')", name="ck_users_role"),
+        {"mysql_engine": "InnoDB", "mysql_charset": "utf8mb4", "mysql_collate": "utf8mb4_unicode_ci"},
     )
 
     def public(self):

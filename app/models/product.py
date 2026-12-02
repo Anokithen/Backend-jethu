@@ -1,0 +1,35 @@
+from app.extensions import db
+
+
+class Product(db.Model):
+    __tablename__ = "products"
+
+    id = db.Column(db.String(80), primary_key=True)
+    slug = db.Column(db.String(160), nullable=False, unique=True)
+    name = db.Column(db.String(160), nullable=False)
+    category = db.Column(db.String(40), nullable=False, index=True)
+    price = db.Column(db.Integer, nullable=False)
+    image = db.Column(db.String(2048), nullable=False)
+    color = db.Column(db.String(7), nullable=False, default="#c9ad6a")
+    color_name = db.Column(db.String(80), nullable=False, default="Gold")
+    sizes = db.Column(db.JSON, nullable=False, default=list)
+    is_new = db.Column(db.Boolean, nullable=False, default=False)
+    best_seller = db.Column(db.Boolean, nullable=False, default=False)
+    description = db.Column(db.Text, nullable=False, default="")
+    material = db.Column(db.String(120), nullable=False, default="")
+    fit = db.Column(db.String(80), nullable=False, default="Regular")
+
+    __table_args__ = (
+        db.CheckConstraint("price >= 0", name="ck_products_nonnegative_price"),
+        {"mysql_engine": "InnoDB", "mysql_charset": "utf8mb4", "mysql_collate": "utf8mb4_unicode_ci"},
+    )
+
+    def public(self):
+        return {
+            "id": self.id, "slug": self.slug, "name": self.name,
+            "category": self.category, "price": self.price, "image": self.image,
+            "color": self.color, "colorName": self.color_name,
+            "sizes": self.sizes or [], "isNew": self.is_new,
+            "bestSeller": self.best_seller, "description": self.description,
+            "material": self.material, "fit": self.fit,
+        }
