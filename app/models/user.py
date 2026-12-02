@@ -12,6 +12,10 @@ class User(db.Model):
     password_hash = db.Column(db.String(255), nullable=False)
     role = db.Column(db.String(20), nullable=False, default="customer", server_default="customer")
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    is_verified = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
+    verified_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    is_banned = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
+    token_version = db.Column(db.Integer, nullable=False, default=0, server_default="0")
 
     __table_args__ = (
         db.UniqueConstraint("email", name="uq_users_email"),
@@ -20,4 +24,12 @@ class User(db.Model):
     )
 
     def public(self):
-        return {"id": self.id, "name": self.name, "email": self.email, "role": self.role}
+        return {
+            "id": self.id,
+            "name": self.name,
+            "email": self.email,
+            "role": self.role,
+            "is_verified": self.is_verified,
+            "is_banned": self.is_banned,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+        }

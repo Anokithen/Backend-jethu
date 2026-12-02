@@ -43,6 +43,22 @@ def create_app(config_class=Config):
 
     db.init_app(app)
     jwt.init_app(app)
+    @jwt.token_in_blocklist_loader
+    def token_is_revoked(_header, payload):
+        try:
+            from app.models.user import User
+            user = db.session.get(User, int(payload.get("sub")))
+            return user is None or user.is_banned or not user.is_verified or payload.get("token_version") != user.token_version
+        except (TypeError, ValueError):
+            return True
+
+    @jwt.revoked_token_loader
+    def revoked_token(_header, _payload):
+        return jsonify({"error": "This session is no longer active.", "error_code": "session_revoked"}), 401
+
+    @jwt.unauthorized_loader
+    def missing_token(_reason):
+        return jsonify({"error": "Authentication required.", "error_code": "unauthorized"}), 401
     migrate.init_app(app, db)
     cors.init_app(
         app,
@@ -70,7 +86,8 @@ def create_app(config_class=Config):
             raise click.ClickException("ADMIN_PASSWORD must contain at least 12 characters.")
         if User.query.filter_by(email=normalized_email).first():
             raise click.ClickException("An account with this email already exists; no account was changed.")
-        user = User(name=name.strip(), email=normalized_email, password_hash=generate_password_hash(password), role="admin")
+        from datetime import datetime, timezone
+        user = User(name=name.strip(), email=normalized_email, password_hash=generate_password_hash(password), role="admin", is_verified=True, verified_at=datetime.now(timezone.utc))
         db.session.add(user)
         db.session.commit()
         click.echo(f"Administrator created in the database for {normalized_email}.")
@@ -83,7 +100,7 @@ def create_app(config_class=Config):
     def readiness():
         try:
             db.session.execute(text("SELECT 1"))
-            required_tables = {"users", "products", "store_settings"}
+            required_tables = {"users", "products", "store_settings", "email_codes", "wishlist_items", "store_orders"}
             available_tables = set(inspect(db.engine).get_table_names())
             missing_tables = required_tables - available_tables
             if missing_tables:

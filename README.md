@@ -32,6 +32,11 @@ The API root is `http://localhost:5000/api/v1/`. Liveness is available at `/heal
 - `JWT_SECRET_KEY`: signing secret; set a stable, high-entropy value before enabling authentication or production deployment.
 - `FRONTEND_ORIGINS`: comma-separated allowed frontend origins; defaults to `http://localhost:3000`.
 - `MAX_CONTENT_LENGTH`: maximum request body size in bytes; defaults to 8 MiB.
+- `BREVO_API_KEY` and `EMAIL_FROM`: Brevo API key and verified sender address for verification and password reset messages. Keep the API key only in the backend environment.
+- `EMAIL_FROM_NAME`: sender display name (default `Jethu Fashion`).
+- `EMAIL_OTP_EXPIRES_MINUTES`: one time code lifetime (default 5 minutes).
+- `EMAIL_OTP_MAX_ATTEMPTS`: invalid code attempts before a new code is required (default 5).
+- `EMAIL_API_TIMEOUT_SECONDS`: Brevo request timeout (default 15 seconds).
 
 Public account registration creates customer accounts only. The request's `role` field is ignored. An administrator account can only be created by the database provisioning command below; there is no public administrator registration endpoint.
 
@@ -58,13 +63,23 @@ The command hashes the password, assigns the `admin` role in the database, and r
 
 ## Account API
 
-- `POST /api/v1/auth/register` — creates a customer. Accepts `name`, `email`, and `password`; any submitted role is ignored.
-- `POST /api/v1/auth/login` — returns an access token and safe user record.
+- `POST /api/v1/auth/register` — creates an unverified customer and emails a 6 digit code. Accepts `name`, `email`, and `password`; any submitted role is ignored.
+- `POST /api/v1/auth/verification/confirm` — confirms `{email, code}` and returns an access token.
+- `POST /api/v1/auth/verification/resend` — sends a replacement verification code.
+- `POST /api/v1/auth/login` — returns an access token only for a verified, active account.
+- `POST /api/v1/auth/password-reset/request` and `/password-reset/confirm` — request a code and submit `{email, code, new_password}`.
 - `GET /api/v1/auth/me` — returns the authenticated account.
 - `GET /api/v1/auth/admin` — verifies admin access from the database.
 - `GET /api/v1/auth/admin/users` — admin-only account list without password hashes.
+- `GET /api/v1/auth/admin/users/<id>/activity` — admin-only saved wishlist and order history for an account.
+- `PATCH /api/v1/auth/admin/users/<id>/ban` — admin-only `{is_banned: true|false}`; revokes existing access tokens.
+- `GET|PUT /api/v1/auth/wishlist` and `DELETE /api/v1/auth/wishlist/<product_id>` — signed-in customer wishlist.
+- `GET|POST /api/v1/auth/orders` — signed-in customer order history and demo order recording. Checkout remains a demonstration and does not process payment.
+- `GET /api/v1/auth/admin/orders` — admin-only order summaries for the dashboard.
 
-Set `NEXT_PUBLIC_API_BASE_URL` in the frontend to the API base URL, such as `http://localhost:5000/api/v1`. Account sign-in and sign-up require the API to be running. Product endpoints are available in the backend; the current storefront still uses browser-local catalogue data until its UI is connected to those endpoints. Demo orders remain browser-local.
+Apply migration `0004_account_security_activity` with `flask --app run.py db upgrade` to add verification, account suspension, wishlist, and order history tables. Set a Brevo API key and a sender address verified in Brevo before testing signup or password reset; those email flows return a configuration/delivery error when Brevo is unavailable.
+
+Set `NEXT_PUBLIC_API_BASE_URL` in the frontend to the API base URL, such as `http://localhost:5000/api/v1`. Account, wishlist, and demo order history require the API to be running. Product endpoints are available in the backend and the storefront uses them for catalogue management.
 
 For local development, install backend requirements, run the migration, provision an administrator using the command above, and start the API on port 5000. Start the frontend with `NEXT_PUBLIC_API_BASE_URL=http://localhost:5000/api/v1`. Public frontend sign-up does not offer an administrator role and the backend always assigns `customer`; only a database administrator/seed operation can assign `admin`.
 

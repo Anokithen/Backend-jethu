@@ -5,7 +5,13 @@ from app.models.user import User
 
 
 def register_customer(name, email, password):
-    user = User(name=name, email=email, password_hash=generate_password_hash(password), role="customer")
+    user = User(
+        name=name,
+        email=email,
+        password_hash=generate_password_hash(password),
+        role="customer",
+        is_verified=False,
+    )
     db.session.add(user)
     db.session.commit()
     return user
@@ -16,6 +22,11 @@ def authenticate(email, password):
     if user is None or not check_password_hash(user.password_hash, password):
         return None
     return user
+
+
+def set_password(user, password):
+    user.password_hash = generate_password_hash(password)
+    user.token_version += 1
 
 
 def find_user(user_id):
