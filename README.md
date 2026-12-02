@@ -16,7 +16,7 @@ python run.py
 
 ## Railway deployment
 
-Set Railway's service root directory to `Backend-jethu`. Railway will install dependencies from `requirements.txt` and use the `Procfile` to start the API with Gunicorn, binding to Railway's `$PORT`. Add the database, JWT, CORS, and optional Cloudinary/Brevo variables from `.env.example` to the Railway service variables. Set `AUTO_CREATE_TABLES=false` in production and run `flask --app run.py db upgrade` as a one-time deployment/release step after configuring the database and before serving traffic.
+Set Railway's service root directory to `Backend-jethu`. Railway will install dependencies from `requirements.txt`; the `Procfile` applies pending Alembic migrations with `flask --app run.py db upgrade` before starting Gunicorn on Railway's `$PORT`. Add the database, JWT, CORS, and optional Cloudinary/Brevo variables from `.env.example` to the Railway service variables. Database migrations run at each service start and must finish successfully before the API starts. Ensure the Railway service has valid `DB_USERNAME`, `DB_PASSWORD`, `DB_HOST`, and `DB_NAME` values for a reachable MySQL database.
 
 The API root is `http://localhost:5000/api/v1/`. Liveness is available at `/health`; database readiness is available at `/health/ready`.
 
