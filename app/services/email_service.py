@@ -32,5 +32,24 @@ def send_transactional_email(to_email, to_name, subject, text_content, html_cont
         )
         response.raise_for_status()
     except requests.RequestException as exc:
-        current_app.logger.warning("Brevo transactional email delivery failed.")
+        response = exc.response
+        if response is not None:
+            try:
+                body = response.json()
+                error_code = body.get("code", "unknown") if isinstance(body, dict) else "unknown"
+                message = body.get("message", "No error message returned") if isinstance(body, dict) else "Unexpected error response"
+            except ValueError:
+                error_code = "unknown"
+                message = "Brevo returned a non-JSON error response"
+            current_app.logger.warning(
+                "Brevo transactional email request rejected (HTTP %s, code=%s): %s",
+                response.status_code,
+                error_code,
+                message,
+            )
+        else:
+            current_app.logger.warning(
+                "Brevo transactional email request failed before receiving a response (%s).",
+                type(exc).__name__,
+            )
         raise EmailDeliveryError from exc

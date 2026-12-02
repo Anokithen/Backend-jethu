@@ -36,7 +36,7 @@ The API root is `http://localhost:5000/api/v1/`. Liveness is available at `/heal
 - `JWT_SECRET_KEY`: signing secret; set a stable, high-entropy value before enabling authentication or production deployment.
 - `FRONTEND_ORIGINS`: comma-separated allowed frontend origins; defaults to `http://localhost:3000`.
 - `MAX_CONTENT_LENGTH`: maximum request body size in bytes; defaults to 8 MiB.
-- `BREVO_API_KEY` and `EMAIL_FROM`: Brevo API key and verified sender address for verification and password reset messages. Keep the API key only in the backend environment.
+- `BREVO_API_KEY` and `EMAIL_FROM`: Brevo API v3 key and verified sender address for verification and password reset messages. The transactional email REST endpoint uses the API key in the `api-key` header; an SMTP relay key is not interchangeable. Keep the API key only in the backend environment. Brevo rejection status and error code/message are logged server-side without logging the key or recipient.
 - `EMAIL_FROM_NAME`: sender display name (default `Jethu Fashion`).
 - `EMAIL_OTP_EXPIRES_MINUTES`: one time code lifetime (default 5 minutes).
 - `EMAIL_OTP_MAX_ATTEMPTS`: invalid code attempts before a new code is required (default 5).
