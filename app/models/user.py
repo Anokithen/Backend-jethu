@@ -9,6 +9,7 @@ class User(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(120), nullable=False)
     email = db.Column(db.String(254), nullable=False)
+    phone = db.Column(db.String(20), nullable=True)
     password_hash = db.Column(db.String(255), nullable=False)
     role = db.Column(db.String(20), nullable=False, default="customer", server_default="customer")
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
@@ -23,8 +24,8 @@ class User(db.Model):
         {"mysql_engine": "InnoDB", "mysql_charset": "utf8mb4", "mysql_collate": "utf8mb4_unicode_ci"},
     )
 
-    def public(self):
-        return {
+    def public(self, include_phone=False):
+        result = {
             "id": self.id,
             "name": self.name,
             "email": self.email,
@@ -32,3 +33,6 @@ class User(db.Model):
             "is_banned": self.is_banned,
             "created_at": self.created_at.isoformat() if self.created_at else None,
         }
+        if include_phone:
+            result["phone"] = self.phone
+        return result

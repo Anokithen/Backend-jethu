@@ -19,13 +19,16 @@ def _credentials(payload, include_name=False):
     email = payload.get("email")
     password = payload.get("password")
     name = payload.get("name") if include_name else None
+    phone = payload.get("phone") if include_name else None
     if not isinstance(email, str) or len(email.strip()) > 254 or "@" not in email:
         return None, "Enter a valid email address."
     if not isinstance(password, str) or not 8 <= len(password) <= 256:
         return None, "Password must contain between 8 and 256 characters."
     if include_name and (not isinstance(name, str) or not name.strip() or len(name.strip()) > 120):
         return None, "Name is required and must be at most 120 characters."
-    return {"email": email.strip().lower(), "password": password, "name": name.strip() if include_name else None}, None
+    if include_name and (not isinstance(phone, str) or not 7 <= len(phone.strip()) <= 20 or not phone.strip().replace("+", "", 1).replace(" ", "").replace("-", "").replace("(", "").replace(")", "").isdigit()):
+        return None, "Enter a valid mobile phone number (7 to 20 characters, digits with an optional leading +)."
+    return {"email": email.strip().lower(), "password": password, "name": name.strip() if include_name else None, "phone": phone.strip() if include_name else None}, None
 
 
 def _account_token(user):
@@ -60,7 +63,7 @@ def register():
     if User.query.filter_by(email=values["email"]).first():
         return jsonify({"error": "An account with this email already exists.", "error_code": "email_exists"}), 409
     try:
-        user = register_customer(values["name"], values["email"], values["password"])
+        user = register_customer(values["name"], values["email"], values["phone"], values["password"])
     except IntegrityError:
         db.session.rollback()
         return jsonify({"error": "An account with this email already exists.", "error_code": "email_exists"}), 409
@@ -127,7 +130,7 @@ def admin_access():
 
 def admin_users():
     users = User.query.order_by(User.created_at.desc()).all()
-    return jsonify({"users": [user.public() for user in users]}), 200
+    return jsonify({"users": [user.public(include_phone=True) for user in users]}), 200
 
 
 def admin_orders():

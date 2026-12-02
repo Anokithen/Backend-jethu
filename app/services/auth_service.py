@@ -5,10 +5,11 @@ from app.extensions import db
 from app.models.user import User
 
 
-def register_customer(name, email, password):
+def register_customer(name, email, phone, password):
     user = User(
         name=name,
         email=email,
+        phone=phone,
         password_hash=generate_password_hash(password),
         role="customer",
         is_verified=True,
