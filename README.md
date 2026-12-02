@@ -14,6 +14,10 @@ python run.py
 
 `python run.py` loads `.env`, applies pending migrations automatically in local development, then starts the server. `AUTO_CREATE_TABLES=false` disables this local startup migration behavior. Production deployments should keep automatic startup migrations disabled and run `flask --app run.py db upgrade` once as a release/pre-deploy step.
 
+## Railway deployment
+
+Set Railway's service root directory to `Backend-jethu`. Railway will install dependencies from `requirements.txt` and use the `Procfile` to start the API with Gunicorn, binding to Railway's `$PORT`. Add the database, JWT, CORS, and optional Cloudinary/Brevo variables from `.env.example` to the Railway service variables. Set `AUTO_CREATE_TABLES=false` in production and run `flask --app run.py db upgrade` as a one-time deployment/release step after configuring the database and before serving traffic.
+
 The API root is `http://localhost:5000/api/v1/`. Liveness is available at `/health`; database readiness is available at `/health/ready`.
 
 ## Configuration
