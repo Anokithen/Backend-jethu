@@ -2,7 +2,7 @@ from flask import Blueprint
 from flask_jwt_extended import jwt_required
 
 from app.controllers.auth_controller import (admin_access, admin_users, admin_orders, admin_set_ban, admin_user_activity,
-    current_user, login, register, resend_verification, verify_email,
+    current_user, login, register,
     request_password_reset, confirm_password_reset, wishlist, save_order, my_orders)
 from app.middleware import admin_required
 
@@ -17,12 +17,6 @@ def register_route():
 @auth_bp.post("/login")
 def login_route():
     return login()
-
-@auth_bp.post("/verification/resend")
-def resend_verification_route(): return resend_verification()
-
-@auth_bp.post("/verification/confirm")
-def verify_email_route(): return verify_email()
 
 @auth_bp.post("/password-reset/request")
 def request_password_reset_route(): return request_password_reset()

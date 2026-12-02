@@ -10,7 +10,6 @@ from app.extensions import db
 from app.models.email_code import EmailCode
 from app.services.email_service import send_transactional_email
 
-PURPOSE_VERIFY = "verify_email"
 PURPOSE_RESET = "password_reset"
 
 
@@ -32,8 +31,8 @@ def send_account_code(user, purpose):
     db.session.add(record)
     db.session.commit()
 
-    action = "verify your email address" if purpose == PURPOSE_VERIFY else "reset your password"
-    subject = "Your Jethu Fashion verification code" if purpose == PURPOSE_VERIFY else "Reset your Jethu Fashion password"
+    action = "reset your password"
+    subject = "Reset your Jethu Fashion password"
     text = f"Hello {user.name},\n\nUse this code to {action}: {code}\n\nIt expires in {expires_minutes} minutes. If you did not request this, you can ignore this email."
     html = (
         f"<p>Hello {escape(user.name)},</p><p>Use this code to {action}:</p>"
@@ -47,18 +46,18 @@ def send_account_code(user, purpose):
 def verify_account_code(user, purpose, submitted_code):
     record = EmailCode.query.filter_by(user_id=user.id, purpose=purpose).order_by(EmailCode.created_at.desc()).first()
     if record is None:
-        return False, "Request a new verification code."
+        return False, "Request a new password reset code."
     expiry = record.expires_at
     if expiry.tzinfo is None:
         expiry = expiry.replace(tzinfo=timezone.utc)
     if expiry <= datetime.now(timezone.utc):
         db.session.delete(record)
         db.session.commit()
-        return False, "This code has expired. Request a new code."
+        return False, "This code has expired. Request a new password reset code."
     if record.attempts >= current_app.config["EMAIL_OTP_MAX_ATTEMPTS"]:
         db.session.delete(record)
         db.session.commit()
-        return False, "Too many attempts. Request a new code."
+        return False, "Too many attempts. Request a new password reset code."
     if not hmac.compare_digest(record.code_hash, _code_hash(user.id, purpose, submitted_code)):
         record.attempts += 1
         db.session.commit()

@@ -17,7 +17,7 @@ def admin_required(view):
             user = None
         if user is None:
             return jsonify({"error": "Authentication required.", "error_code": "unauthorized"}), 401
-        if user.is_banned or not user.is_verified:
+        if user.is_banned:
             return jsonify({"error": "This account cannot access the admin area.", "error_code": "forbidden"}), 403
         if user.role != "admin":
             return jsonify({"error": "Administrator access required.", "error_code": "forbidden"}), 403

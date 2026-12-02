@@ -29,7 +29,6 @@ class User(db.Model):
             "name": self.name,
             "email": self.email,
             "role": self.role,
-            "is_verified": self.is_verified,
             "is_banned": self.is_banned,
             "created_at": self.created_at.isoformat() if self.created_at else None,
         }

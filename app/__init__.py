@@ -48,7 +48,7 @@ def create_app(config_class=Config):
         try:
             from app.models.user import User
             user = db.session.get(User, int(payload.get("sub")))
-            return user is None or user.is_banned or not user.is_verified or payload.get("token_version") != user.token_version
+            return user is None or user.is_banned or payload.get("token_version") != user.token_version
         except (TypeError, ValueError):
             return True
 

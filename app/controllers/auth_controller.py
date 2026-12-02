@@ -1,4 +1,3 @@
-from datetime import datetime, timezone
 import secrets
 
 from flask import current_app, jsonify, request
@@ -9,7 +8,7 @@ from werkzeug.security import check_password_hash
 from app.extensions import db
 from app.models.user import User
 from app.models.user_activity import WishlistItem, StoreOrder
-from app.services.account_code_service import PURPOSE_RESET, PURPOSE_VERIFY, send_account_code, verify_account_code
+from app.services.account_code_service import PURPOSE_RESET, send_account_code, verify_account_code
 from app.services.auth_service import authenticate, find_user, register_customer, set_password
 from app.services.email_service import EmailDeliveryError, EmailNotConfigured
 
@@ -56,40 +55,7 @@ def register():
     except IntegrityError:
         db.session.rollback()
         return jsonify({"error": "An account with this email already exists.", "error_code": "email_exists"}), 409
-    if not _send_code(user, PURPOSE_VERIFY):
-        return jsonify({"error": "Verification email could not be sent. Check the mail service settings and request a new code.", "error_code": "email_delivery_failed", "email": user.email}), 503
-    return jsonify({"status": "verification_required", "email": user.email, "expires_in_minutes": current_app.config["EMAIL_OTP_EXPIRES_MINUTES"]}), 202
-
-
-def resend_verification():
-    payload = request.get_json(silent=True)
-    email = payload.get("email") if isinstance(payload, dict) else None
-    if not isinstance(email, str) or len(email.strip()) > 254 or "@" not in email:
-        return jsonify({"error": "Enter a valid email address.", "error_code": "invalid_input"}), 400
-    user = User.query.filter_by(email=email.strip().lower()).first()
-    if user and not user.is_verified and not user.is_banned:
-        _send_code(user, PURPOSE_VERIFY)
-    return jsonify({"message": "If the account is awaiting verification, a new code has been sent."}), 200
-
-
-def verify_email():
-    payload = request.get_json(silent=True)
-    email = payload.get("email") if isinstance(payload, dict) else None
-    code = payload.get("code") if isinstance(payload, dict) else None
-    if not isinstance(email, str) or "@" not in email or not isinstance(code, str) or len(code) != 6 or not code.isdigit():
-        return jsonify({"error": "Enter your email and six-digit verification code.", "error_code": "invalid_input"}), 400
-    user = User.query.filter_by(email=email.strip().lower()).first()
-    if user is None or user.is_banned:
-        return jsonify({"error": "The verification code is invalid or expired.", "error_code": "invalid_code"}), 400
-    if user.is_verified:
-        return jsonify({"error": "This email is already verified. Sign in with your password.", "error_code": "already_verified"}), 409
-    valid, error = verify_account_code(user, PURPOSE_VERIFY, code)
-    if not valid:
-        return jsonify({"error": error, "error_code": "invalid_code"}), 400
-    user.is_verified = True
-    user.verified_at = datetime.now(timezone.utc)
-    db.session.commit()
-    return jsonify({"user": user.public(), "access_token": _account_token(user)}), 200
+    return jsonify({"user": user.public(), "access_token": _account_token(user)}), 201
 
 
 def login():
@@ -101,8 +67,6 @@ def login():
         return jsonify({"error": "Email or password is incorrect.", "error_code": "invalid_credentials"}), 401
     if user.is_banned:
         return jsonify({"error": "This account is suspended. Contact store support.", "error_code": "account_banned"}), 403
-    if not user.is_verified:
-        return jsonify({"error": "Verify your email before signing in.", "error_code": "email_not_verified", "email": user.email}), 403
     return jsonify({"user": user.public(), "access_token": _account_token(user)}), 200
 
 
@@ -112,7 +76,7 @@ def request_password_reset():
     if not isinstance(email, str) or len(email.strip()) > 254 or "@" not in email:
         return jsonify({"error": "Enter a valid email address.", "error_code": "invalid_input"}), 400
     user = User.query.filter_by(email=email.strip().lower()).first()
-    if user and user.is_verified and not user.is_banned:
+    if user and not user.is_banned:
         _send_code(user, PURPOSE_RESET)
     return jsonify({"message": "If an eligible account exists, a password reset code has been sent."}), 200
 

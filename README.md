@@ -36,7 +36,7 @@ The API root is `http://localhost:5000/api/v1/`. Liveness is available at `/heal
 - `JWT_SECRET_KEY`: signing secret; set a stable, high-entropy value before enabling authentication or production deployment.
 - `FRONTEND_ORIGINS`: comma-separated allowed frontend origins; defaults to `http://localhost:3000`.
 - `MAX_CONTENT_LENGTH`: maximum request body size in bytes; defaults to 8 MiB.
-- `BREVO_API_KEY` and `EMAIL_FROM`: Brevo API v3 key and verified sender address for verification and password reset messages. The transactional email REST endpoint uses the API key in the `api-key` header; an SMTP relay key is not interchangeable. Keep the API key only in the backend environment. Brevo rejection status and error code/message are logged server-side without logging the key or recipient.
+- `BREVO_API_KEY` and `EMAIL_FROM`: Brevo API v3 key and verified sender address for password reset messages. The transactional email REST endpoint uses the API key in the `api-key` header; an SMTP relay key is not interchangeable. Keep the API key only in the backend environment. Brevo rejection status and error code/message are logged server-side without logging the key or recipient.
 - `EMAIL_FROM_NAME`: sender display name (default `Jethu Fashion`).
 - `EMAIL_OTP_EXPIRES_MINUTES`: one time code lifetime (default 5 minutes).
 - `EMAIL_OTP_MAX_ATTEMPTS`: invalid code attempts before a new code is required (default 5).
@@ -67,10 +67,8 @@ The command hashes the password, assigns the `admin` role in the database, and r
 
 ## Account API
 
-- `POST /api/v1/auth/register` — creates an unverified customer and emails a 6 digit code. Accepts `name`, `email`, and `password`; any submitted role is ignored.
-- `POST /api/v1/auth/verification/confirm` — confirms `{email, code}` and returns an access token.
-- `POST /api/v1/auth/verification/resend` — sends a replacement verification code.
-- `POST /api/v1/auth/login` — returns an access token only for a verified, active account.
+- `POST /api/v1/auth/register` — creates an active customer account and returns an access token. Accepts `name`, `email`, and `password`; any submitted role is ignored.
+- `POST /api/v1/auth/login` — returns an access token for a valid, active account.
 - `POST /api/v1/auth/password-reset/request` and `/password-reset/confirm` — request a code and submit `{email, code, new_password}`.
 - `GET /api/v1/auth/me` — returns the authenticated account.
 - `GET /api/v1/auth/admin` — verifies admin access from the database.
@@ -81,7 +79,7 @@ The command hashes the password, assigns the `admin` role in the database, and r
 - `GET|POST /api/v1/auth/orders` — signed-in customer order history and demo order recording. Checkout remains a demonstration and does not process payment.
 - `GET /api/v1/auth/admin/orders` — admin-only order summaries for the dashboard.
 
-Apply migration `0004_account_security_activity` with `flask --app run.py db upgrade` to add verification, account suspension, wishlist, and order history tables. Set a Brevo API key and a sender address verified in Brevo before testing signup or password reset; those email flows return a configuration/delivery error when Brevo is unavailable.
+Apply migrations with `flask --app run.py db upgrade`. Migration `0005_remove_email_verification` activates existing accounts that were waiting for verification. Signup and login no longer send or require verification email; Brevo is only needed for password reset. Set a Brevo API key and verified sender before using password reset.
 
 Set `NEXT_PUBLIC_API_BASE_URL` in the frontend to the API base URL, such as `http://localhost:5000/api/v1`. Account, wishlist, and demo order history require the API to be running. Product endpoints are available in the backend and the storefront uses them for catalogue management.
 

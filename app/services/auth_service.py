@@ -1,4 +1,5 @@
 from werkzeug.security import check_password_hash, generate_password_hash
+from datetime import datetime, timezone
 
 from app.extensions import db
 from app.models.user import User
@@ -10,7 +11,8 @@ def register_customer(name, email, password):
         email=email,
         password_hash=generate_password_hash(password),
         role="customer",
-        is_verified=False,
+        is_verified=True,
+        verified_at=datetime.now(timezone.utc),
     )
     db.session.add(user)
     db.session.commit()
