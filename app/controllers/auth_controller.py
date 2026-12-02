@@ -8,6 +8,7 @@ from werkzeug.security import check_password_hash
 from app.extensions import db
 from app.models.user import User
 from app.models.user_activity import WishlistItem, StoreOrder
+from app.models.store_setting import StoreSetting
 from app.services.account_code_service import PURPOSE_RESET, send_account_code, verify_account_code
 from app.services.auth_service import authenticate, find_user, register_customer, set_password
 from app.services.email_service import EmailDeliveryError, EmailNotConfigured
@@ -189,6 +190,9 @@ def wishlist(action, product_id=None):
 
 
 def save_order():
+    commerce_setting = db.session.get(StoreSetting, "prices_checkout_enabled")
+    if commerce_setting is not None and commerce_setting.value.lower() == "false":
+        return jsonify({"error": "Checkout is currently unavailable.", "error_code": "checkout_disabled"}), 403
     user_id = int(get_jwt_identity())
     payload = request.get_json(silent=True)
     lines = payload.get("lines") if isinstance(payload, dict) else None
