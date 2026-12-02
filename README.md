@@ -16,13 +16,13 @@ python run.py
 
 ## Railway deployment
 
-Set Railway's service root directory to `Backend-jethu`. Railway will install dependencies from `requirements.txt`; the `Procfile` applies pending Alembic migrations with `flask --app run.py db upgrade` before starting Gunicorn on Railway's `$PORT`. Add the database, JWT, CORS, and optional Cloudinary/Brevo variables from `.env.example` to the Railway service variables. Database migrations run at each service start and must finish successfully before the API starts. Ensure the Railway service has valid `DB_USERNAME`, `DB_PASSWORD`, `DB_HOST`, and `DB_NAME` values for a reachable MySQL database.
+Set Railway's service root directory to `Backend-jethu`. Railway will install dependencies from `requirements.txt`; the `Procfile` applies pending Alembic migrations with `flask --app run.py db upgrade` before starting Gunicorn on Railway's `$PORT`. Add the database, JWT, CORS, and optional Cloudinary/Brevo variables from `.env.example` to the Railway service variables. Database migrations run at each service start and must finish successfully before the API starts. Set `DB_USERNAME`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, and `DB_NAME` to the Railway MySQL service values. Do not add a manual `PORT` variable; Railway assigns the web server port automatically. `PORT` is separate from the database port, which belongs in `DB_PORT`.
 
 The API root is `http://localhost:5000/api/v1/`. Liveness is available at `/health`; database readiness is available at `/health/ready`.
 
 ## Configuration
 
-- `DB_USERNAME`, `DB_PASSWORD`, `DB_HOST`, `DB_NAME`: MySQL connection values, read separately by `config.py`. Defaults are `root`, `root`, `localhost`, and `flask_crud_db`; local `.env` can override these values.
+- `DB_USERNAME`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, `DB_NAME`: MySQL connection values, read separately by `config.py`. The database port defaults to `3306`; local `.env` can override these values.
 - `DB_POOL_SIZE`: persistent MySQL connections per worker (default `5`).
 - `DB_MAX_OVERFLOW`: temporary connections above the pool size per worker (default `10`).
 - `DB_POOL_RECYCLE`: recycle MySQL connections after this many seconds (default `280`).
