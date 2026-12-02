@@ -39,8 +39,17 @@ def _send_code(user, purpose):
     try:
         send_account_code(user, purpose)
         return True
-    except (EmailNotConfigured, EmailDeliveryError):
-        current_app.logger.warning("Account email code could not be delivered for user id %s.", user.id)
+    except EmailNotConfigured:
+        current_app.logger.error(
+            "Account email code could not be delivered for user id %s: email provider is not configured.",
+            user.id,
+        )
+        return False
+    except EmailDeliveryError:
+        current_app.logger.exception(
+            "Account email code could not be delivered for user id %s; see provider exception above.",
+            user.id,
+        )
         return False
 
 
