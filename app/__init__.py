@@ -83,7 +83,7 @@ def create_app(config_class=Config):
     def readiness():
         try:
             db.session.execute(text("SELECT 1"))
-            required_tables = {"users", "products"}
+            required_tables = {"users", "products", "store_settings"}
             available_tables = set(inspect(db.engine).get_table_names())
             missing_tables = required_tables - available_tables
             if missing_tables:

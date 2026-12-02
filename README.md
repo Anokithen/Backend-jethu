@@ -81,6 +81,9 @@ Product JSON uses storefront field names (`colorName`, `isNew`, `bestSeller`). P
 
 Administrators can upload product photos from the product editor. The browser sends the image to `POST /api/v1/products/upload-image` with the administrator access token; the backend validates JPEG, PNG, and WebP files up to 8 MiB and uploads them to Cloudinary. Configure the Cloudinary credentials in the backend `.env`; the API secret stays server-side. The response contains the Cloudinary HTTPS image URL, which the editor uses for the product preview.
 
+- `GET /api/v1/storefront/settings` — returns the public Everyday Edit hero image URL.
+- `PUT /api/v1/admin/storefront-settings/hero-image` — administrator-only; saves a Cloudinary image URL for the homepage. This setting is stored in MySQL.
+
 ### MySQL deployment
 
 Install requirements, set `DB_USERNAME`, `DB_PASSWORD`, `DB_HOST`, `DB_NAME`, and a stable `JWT_SECRET_KEY` in the deployment environment, then run `flask --app run.py db upgrade` once as the release migration step before starting web workers. `run.py` supports `PORT` and `FLASK_DEBUG`; use Gunicorn for production rather than enabling Flask debug mode. Set `FRONTEND_ORIGINS` to the deployed frontend origin. Use a dedicated least-privilege database user. MySQL tables use InnoDB and `utf8mb4`; the migration uses enforced check constraints available in MySQL 8.0.16 and later.
