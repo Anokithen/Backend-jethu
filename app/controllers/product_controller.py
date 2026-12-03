@@ -16,12 +16,15 @@ FIELDS = {
     "price": "price", "image": "image", "color": "color", "colorName": "color_name",
     "sizes": "sizes", "isNew": "is_new", "bestSeller": "best_seller",
     "description": "description", "material": "material", "fit": "fit",
+    "productType": "product_type",
 }
 REQUIRED = ("slug", "name", "category", "price", "image")
 CATEGORIES = {"Women", "Men", "Accessories", "Kids"}
+WOMEN_PRODUCT_TYPES = ("Saree", "Top", "Salwar", "Modern Dress", "Frock", "Skirt", "Blouses", "T-shirt", "Jeans")
+PRODUCT_TYPES_BY_NAME = {value.casefold(): value for value in WOMEN_PRODUCT_TYPES}
 
 
-def _values(payload, partial=False):
+def _values(payload, partial=False, product=None):
     if not isinstance(payload, dict):
         return None, "A JSON object is required."
     values = {}
@@ -39,8 +42,27 @@ def _values(payload, partial=False):
         return None, "Slug must contain 1 to 160 characters."
     if "name" in values and (not isinstance(values["name"], str) or not 1 <= len(values["name"].strip()) <= 160):
         return None, "Name must contain 1 to 160 characters."
-    if "category" in values and values["category"] not in CATEGORIES:
+    if "category" in values and (not isinstance(values["category"], str) or values["category"] not in CATEGORIES):
         return None, "Category must be Women, Men, Accessories, or Kids."
+    category = values.get("category", product.category if product else None)
+    if "product_type" in values:
+        raw_type = values["product_type"]
+        if raw_type is not None and not isinstance(raw_type, str):
+            return None, "Clothing type must be a supported string."
+        normalized_type = raw_type.strip() if isinstance(raw_type, str) else ""
+        if normalized_type and normalized_type.casefold() not in PRODUCT_TYPES_BY_NAME:
+            return None, "Clothing type must be one of: " + ", ".join(WOMEN_PRODUCT_TYPES) + "."
+        values["product_type"] = PRODUCT_TYPES_BY_NAME.get(normalized_type.casefold())
+    if category == "Women":
+        # Legacy partial edits may leave an unclassified product unchanged.
+        needs_type = not partial or "product_type" in values or ("category" in values and product and product.category != "Women")
+        if needs_type and not values.get("product_type"):
+            return None, "Choose a clothing type for women's products."
+    else:
+        if values.get("product_type"):
+            return None, "Clothing types are only available for the Women category."
+        if not partial or "category" in values or "product_type" in values:
+            values["product_type"] = None
     if "price" in values and (isinstance(values["price"], bool) or not isinstance(values["price"], int) or values["price"] < 0):
         return None, "Price must be a non-negative integer in LKR."
     if "image" in values and (not isinstance(values["image"], str) or not 1 <= len(values["image"]) <= 2048 or not values["image"].startswith(("https://", "http://"))):
@@ -66,11 +88,15 @@ def _values(payload, partial=False):
 def get_products():
     category = request.args.get("category", "").strip()
     search = request.args.get("q", "").strip()
+    raw_type = request.args.get("productType", "").strip()
     if category and category not in CATEGORIES:
         return jsonify({"error": "Unknown category.", "error_code": "invalid_input"}), 400
     if len(search) > 100:
         return jsonify({"error": "Search query must be at most 100 characters.", "error_code": "invalid_input"}), 400
-    products = list_products(category or None, search or None)
+    product_type = PRODUCT_TYPES_BY_NAME.get(raw_type.casefold())
+    if raw_type and (not product_type or category not in ("", "Women")):
+        return jsonify({"error": "Choose a supported women's clothing type.", "error_code": "invalid_input"}), 400
+    products = list_products(category or None, search or None, product_type)
     return jsonify({"products": [product.public() for product in products]}), 200
 
 
@@ -99,7 +125,7 @@ def update_product(product_id):
     product = find_product(product_id)
     if product is None:
         return jsonify({"error": "Product not found.", "error_code": "product_not_found"}), 404
-    values, error = _values(request.get_json(silent=True), partial=True)
+    values, error = _values(request.get_json(silent=True), partial=True, product=product)
     if error:
         return jsonify({"error": error, "error_code": "invalid_input"}), 400
     try:

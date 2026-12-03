@@ -8,6 +8,7 @@ class Product(db.Model):
     slug = db.Column(db.String(160), nullable=False, unique=True)
     name = db.Column(db.String(160), nullable=False)
     category = db.Column(db.String(40), nullable=False, index=True)
+    product_type = db.Column(db.String(40), nullable=True)
     price = db.Column(db.Integer, nullable=False)
     image = db.Column(db.String(2048), nullable=False)
     color = db.Column(db.String(7), nullable=False, default="#c9ad6a")
@@ -20,6 +21,7 @@ class Product(db.Model):
     fit = db.Column(db.String(80), nullable=False, default="Regular")
 
     __table_args__ = (
+        db.Index("ix_products_category_type", "category", "product_type"),
         db.CheckConstraint("price >= 0", name="ck_products_nonnegative_price"),
         {"mysql_engine": "InnoDB", "mysql_charset": "utf8mb4", "mysql_collate": "utf8mb4_unicode_ci"},
     )
@@ -27,7 +29,8 @@ class Product(db.Model):
     def public(self):
         return {
             "id": self.id, "slug": self.slug, "name": self.name,
-            "category": self.category, "price": self.price, "image": self.image,
+            "category": self.category, "productType": self.product_type,
+            "price": self.price, "image": self.image,
             "color": self.color, "colorName": self.color_name,
             "sizes": self.sizes or [], "isNew": self.is_new,
             "bestSeller": self.best_seller, "description": self.description,

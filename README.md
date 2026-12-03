@@ -89,13 +89,17 @@ For local development, install backend requirements, run the migration, provisio
 
 ## Product API
 
-- `GET /api/v1/products` — public catalogue; optional `category=Women|Men|Accessories|Kids` and `q=` filters; returns `{ "products": [...] }`.
+- `GET /api/v1/products` — public catalogue; optional `category=Women|Men|Accessories|Kids`, `q=`, and `productType=` filters; returns `{ "products": [...] }`. A clothing type limits results to Women and can be combined with name search.
 - `GET /api/v1/products/<slug>` — public product detail; returns `{ "product": ... }`.
 - `POST /api/v1/products` — administrator only; creates a product and returns `{ "product": ... }` (201).
 - `PATCH /api/v1/products/<id>` — administrator only; updates supplied fields.
 - `DELETE /api/v1/products/<id>` — administrator only.
 
 Product JSON uses storefront field names (`colorName`, `isNew`, `bestSeller`). Prices are non-negative integer LKR values; images must be HTTP(S) URLs. Categories are `Women`, `Men`, `Accessories`, and `Kids`. Apply migrations with `flask --app run.py db upgrade` before serving product endpoints. Demo orders and checkout remain browser-local; no payment or server-side order processing is provided.
+
+Women's products also expose `productType`: `Saree`, `Top`, `Salwar`, `Modern Dress`, `Frock`, `Skirt`, `Blouses`, `T-shirt`, or `Jeans`. The API accepts surrounding whitespace/case differences and stores the canonical label. Creating a women's product or moving a product into Women requires a type. Other categories must leave it empty/null; moving a product out of Women clears its previous type. Legacy unclassified women's products return `productType: null`, remain in the unfiltered catalogue, and support partial updates that omit the type. Explicitly updating a women's type requires a supported choice.
+
+Migration `0007_product_type` adds a nullable `products.product_type` column and a category/type index without guessing or rewriting existing classifications. Deploy this backend and run `flask --app run.py db upgrade` before deploying the frontend clothing-type selector. No new environment variables are required.
 
 Administrators can upload product photos from the product editor. The browser sends the image to `POST /api/v1/products/upload-image` with the administrator access token; the backend validates JPEG, PNG, and WebP files up to 8 MiB and uploads them to Cloudinary. Configure the Cloudinary credentials in the backend `.env`; the API secret stays server-side. The response contains the Cloudinary HTTPS image URL, which the editor uses for the product preview.
 
