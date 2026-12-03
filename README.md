@@ -100,6 +100,10 @@ Administrators can upload product photos from the product editor. The browser se
 
 - `GET /api/v1/storefront/settings` — returns the public Everyday Edit hero image URL.
 - `PUT /api/v1/admin/storefront-settings/hero-image` — administrator-only; saves a Cloudinary image URL for the homepage. This setting is stored in MySQL.
+- Image publishing optionally accepts an `operation_id` (canonical UUID). Retrying the same operation is safe. The admin image editor uses this ID to support cancellation.
+- `POST /api/v1/admin/storefront-settings/hero-image/cancel` — administrator-only; accepts `{ "operation_id": "<UUID>" }` and returns `{ "cancelled": true, "hero_image_url": "<previous URL or null>" }`. It blocks a delayed publish with that ID and restores the previous image if that operation already saved. Cancelling an older operation preserves any newer published image. A null URL restores the default homepage image.
+
+Deploy the backend before the frontend when enabling image cancellation. Cancellation records and the publish lock use the existing `store_settings` table; no new migration or configuration is required. The browser aborts cancelled uploads; an upload already being processed by Cloudinary may finish, but uploading alone does not change the homepage image.
 
 ### MySQL deployment
 
