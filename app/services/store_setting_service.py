@@ -6,6 +6,7 @@ from app.extensions import db
 from app.models.store_setting import StoreSetting
 
 HERO_IMAGE_KEY = "homepage_everyday_edit_image"
+HERO_IMAGES_KEY = "homepage_everyday_edit_images"
 HERO_REQUEST_KEY = "homepage_everyday_edit_request"
 CHANGE_PREFIX = "homepage_image_change:"
 
@@ -29,20 +30,43 @@ def _lock_hero_image():
     ).scalar_one()
 
 
-def _current_image():
-    setting = _setting(HERO_IMAGE_KEY)
-    return setting.value if setting else None
+def get_hero_images():
+    setting = db.session.get(StoreSetting, HERO_IMAGES_KEY)
+    if setting:
+        return json.loads(setting.value)
+    legacy = db.session.get(StoreSetting, HERO_IMAGE_KEY)
+    return [legacy.value] if legacy else []
 
 
-def _set_image(image_url):
-    setting = _setting(HERO_IMAGE_KEY)
-    if image_url is None:
+def _current_images():
+    setting = _setting(HERO_IMAGES_KEY)
+    if setting:
+        return json.loads(setting.value)
+    legacy = _setting(HERO_IMAGE_KEY)
+    return [legacy.value] if legacy else []
+
+
+def _set_setting(key, value):
+    setting = _setting(key)
+    if value is None:
         if setting is not None:
             db.session.delete(setting)
     elif setting is None:
-        db.session.add(StoreSetting(key=HERO_IMAGE_KEY, value=image_url))
+        db.session.add(StoreSetting(key=key, value=value))
     else:
-        setting.value = image_url
+        setting.value = value
+
+
+def _set_images(image_urls):
+    _set_setting(HERO_IMAGES_KEY, json.dumps(image_urls) if image_urls else None)
+    # Keep the first image readable by older storefront clients.
+    _set_setting(HERO_IMAGE_KEY, image_urls[0] if image_urls else None)
+
+
+def _snapshot_images(saved, previous=False):
+    list_key = "previous_image_urls" if previous else "image_urls"
+    legacy_key = "previous_image_url" if previous else "image_url"
+    return saved.get(list_key, [saved[legacy_key]] if saved.get(legacy_key) else [])
 
 
 def _setting(key):
@@ -54,32 +78,32 @@ def _setting(key):
     ).scalar_one_or_none()
 
 
-def save_hero_image(image_url, operation_id):
+def save_hero_images(image_urls, operation_id):
     lock = _lock_hero_image()
     change = _setting(CHANGE_PREFIX + operation_id)
     if change is not None:
         saved = json.loads(change.value)
         if saved["cancelled"]:
             raise HeroImageChangeConflict("This image change was cancelled. Choose an image again to publish it.")
-        if saved["image_url"] != image_url or lock.value != operation_id:
+        if _snapshot_images(saved) != image_urls or lock.value != operation_id:
             raise HeroImageChangeConflict("This image change has been superseded. Choose an image again to publish it.")
         db.session.commit()
-        return image_url
+        return image_urls
 
     change = StoreSetting(key=CHANGE_PREFIX + operation_id, value=json.dumps({
         "cancelled": False,
-        "image_url": image_url,
-        "previous_image_url": _current_image(),
+        "image_urls": image_urls,
+        "previous_image_urls": _current_images(),
         "previous_operation_id": lock.value,
     }))
     db.session.add(change)
-    _set_image(image_url)
+    _set_images(image_urls)
     lock.value = operation_id
     db.session.commit()
-    return image_url
+    return image_urls
 
 
-def cancel_hero_image(operation_id):
+def cancel_hero_images(operation_id):
     lock = _lock_hero_image()
     change = _setting(CHANGE_PREFIX + operation_id)
     if change is None:
@@ -93,7 +117,7 @@ def cancel_hero_image(operation_id):
             saved["cancelled"] = True
             change.value = json.dumps(saved)
             if lock.value == operation_id:
-                previous_url = saved["previous_image_url"]
+                previous_urls = _snapshot_images(saved, previous=True)
                 previous_id = saved["previous_operation_id"]
                 # Do not resurrect an older change that was also cancelled.
                 while previous_id:
@@ -103,11 +127,11 @@ def cancel_hero_image(operation_id):
                     previous_change = json.loads(previous.value)
                     if not previous_change["cancelled"]:
                         break
-                    previous_url = previous_change["previous_image_url"]
+                    previous_urls = _snapshot_images(previous_change, previous=True)
                     previous_id = previous_change["previous_operation_id"]
-                _set_image(previous_url)
+                _set_images(previous_urls)
                 lock.value = previous_id
     db.session.flush()
-    image_url = _current_image()
+    image_urls = _current_images()
     db.session.commit()
-    return image_url
+    return image_urls

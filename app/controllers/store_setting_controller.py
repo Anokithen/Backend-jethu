@@ -7,7 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.extensions import db
 from app.models.store_setting import StoreSetting
 from app.services.store_setting_service import (
-    HERO_IMAGE_KEY, HeroImageChangeConflict, cancel_hero_image, save_hero_image,
+    HeroImageChangeConflict, cancel_hero_images, get_hero_images, save_hero_images,
 )
 
 PRICES_CHECKOUT_KEY = "prices_checkout_enabled"
@@ -23,10 +23,11 @@ def _operation_id(value):
 
 
 def get_storefront_settings():
-    setting = db.session.get(StoreSetting, HERO_IMAGE_KEY)
+    image_urls = get_hero_images()
     commerce_setting = db.session.get(StoreSetting, PRICES_CHECKOUT_KEY)
     return jsonify({
-        "hero_image_url": setting.value if setting else None,
+        "hero_image_url": image_urls[0] if image_urls else None,
+        "hero_image_urls": image_urls,
         "prices_checkout_enabled": commerce_setting.value.lower() != "false" if commerce_setting else True,
     }), 200
 
@@ -53,19 +54,32 @@ def update_prices_checkout():
 
 def update_hero_image():
     payload = request.get_json(silent=True)
-    image_url = payload.get("image_url") if isinstance(payload, dict) else None
-    if not isinstance(image_url, str) or len(image_url) > 2048:
-        return jsonify({"error": "A valid Cloudinary image URL is required.", "error_code": "invalid_input"}), 400
-
-    parsed = urlparse(image_url)
-    if parsed.scheme != "https" or parsed.hostname != "res.cloudinary.com":
-        return jsonify({"error": "The image must be hosted securely on Cloudinary.", "error_code": "invalid_image_url"}), 400
+    if not isinstance(payload, dict):
+        return jsonify({"error": "Homepage images are required.", "error_code": "invalid_input"}), 400
+    image_urls = payload.get("image_urls", [payload.get("image_url")])
+    if not isinstance(image_urls, list) or not 1 <= len(image_urls) <= 10:
+        return jsonify({"error": "Choose between 1 and 10 homepage images.", "error_code": "invalid_input"}), 400
+    for image_url in image_urls:
+        if (not isinstance(image_url, str) or not image_url.isascii() or len(image_url) > 2048
+                or any(character.isspace() or ord(character) < 32 for character in image_url)):
+            return jsonify({"error": "Valid Cloudinary image URLs are required.", "error_code": "invalid_input"}), 400
+        try:
+            parsed = urlparse(image_url)
+            valid = (parsed.scheme == "https" and parsed.hostname == "res.cloudinary.com"
+                     and not parsed.username and not parsed.password and parsed.port in (None, 443)
+                     and parsed.path not in ("", "/"))
+        except ValueError:
+            valid = False
+        if not valid:
+            return jsonify({"error": "Every image must be hosted securely on Cloudinary.", "error_code": "invalid_image_url"}), 400
+    if len(set(image_urls)) != len(image_urls):
+        return jsonify({"error": "Choose different images for each slide.", "error_code": "invalid_input"}), 400
 
     operation_id = _operation_id(payload.get("operation_id", str(uuid4())))
     if operation_id is None:
         return jsonify({"error": "A valid image change ID is required.", "error_code": "invalid_input"}), 400
     try:
-        saved_url = save_hero_image(image_url, operation_id)
+        saved_urls = save_hero_images(image_urls, operation_id)
     except HeroImageChangeConflict as error:
         db.session.rollback()
         return jsonify({"error": str(error), "error_code": "image_change_conflict"}), 409
@@ -73,7 +87,7 @@ def update_hero_image():
         db.session.rollback()
         return jsonify({"error": "The storefront image setting could not be saved.", "error_code": "save_failed"}), 500
 
-    return jsonify({"hero_image_url": saved_url}), 200
+    return jsonify({"hero_image_url": saved_urls[0], "hero_image_urls": saved_urls}), 200
 
 
 def cancel_hero_image_change():
@@ -82,8 +96,9 @@ def cancel_hero_image_change():
     if operation_id is None:
         return jsonify({"error": "A valid image change ID is required.", "error_code": "invalid_input"}), 400
     try:
-        image_url = cancel_hero_image(operation_id)
+        image_urls = cancel_hero_images(operation_id)
     except SQLAlchemyError:
         db.session.rollback()
         return jsonify({"error": "The image change could not be cancelled. Please try again.", "error_code": "cancel_failed"}), 500
-    return jsonify({"hero_image_url": image_url, "cancelled": True}), 200
+    return jsonify({"hero_image_url": image_urls[0] if image_urls else None,
+                    "hero_image_urls": image_urls, "cancelled": True}), 200
