@@ -11,6 +11,7 @@ class Product(db.Model):
     product_type = db.Column(db.String(40), nullable=True)
     price = db.Column(db.Integer, nullable=False)
     image = db.Column(db.String(2048), nullable=False)
+    images = db.Column(db.JSON, nullable=True)
     color = db.Column(db.String(7), nullable=False, default="#c9ad6a")
     color_name = db.Column(db.String(80), nullable=False, default="Gold")
     sizes = db.Column(db.JSON, nullable=False, default=list)
@@ -31,6 +32,7 @@ class Product(db.Model):
             "id": self.id, "slug": self.slug, "name": self.name,
             "category": self.category, "productType": self.product_type,
             "price": self.price, "image": self.image,
+            "images": self.images or [{"url": self.image, "label": "Product view"}],
             "color": self.color, "colorName": self.color_name,
             "sizes": self.sizes or [], "isNew": self.is_new,
             "bestSeller": self.best_seller, "description": self.description,

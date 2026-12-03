@@ -103,6 +103,27 @@ Migration `0007_product_type` adds a nullable `products.product_type` column and
 
 Administrators can upload product photos from the product editor. The browser sends the image to `POST /api/v1/products/upload-image` with the administrator access token; the backend validates JPEG, PNG, and WebP files up to 8 MiB and uploads them to Cloudinary. Configure the Cloudinary credentials in the backend `.env`; the API secret stays server-side. The response contains the Cloudinary HTTPS image URL, which the editor uses for the product preview.
 
+### Product photo galleries
+
+Products support an ordered `images` array of 1–10 distinct photos. Each entry contains `url` (HTTP(S), up to 2048 characters) and `label` (1–80 characters), for example:
+
+```json
+{
+  "images": [
+    {"url": "https://res.cloudinary.com/example/image/upload/front.webp", "label": "Front"},
+    {"url": "https://res.cloudinary.com/example/image/upload/back.webp", "label": "Back"},
+    {"url": "https://res.cloudinary.com/example/image/upload/left.webp", "label": "Left side"},
+    {"url": "https://res.cloudinary.com/example/image/upload/right.webp", "label": "Right side"}
+  ]
+}
+```
+
+Create or patch a product with this array after uploading the individual files. The first entry becomes the legacy `image` cover URL used by catalogue cards, carts, and orders. If both `image` and `images` are supplied, the cover must match the first photo. Patch the complete array to reorder, relabel, remove, or replace photos. Updates that omit photo fields preserve the gallery. Administrator authorization is required for all product writes; public list and detail responses include the gallery.
+
+Legacy products with no gallery return one photo using their existing cover and the label `Product view`. Older clients can still send `image` alone. On an existing gallery, selecting another existing photo as `image` moves it to the front; a new cover replaces the first photo while preserving the remaining views.
+
+Deploy this backend and apply migration `0008_product_images` (`flask --app run.py db upgrade`) before deploying the frontend gallery editor. The migration adds the nullable JSON `products.images` column and preserves all existing covers. Railway's existing startup command runs pending migrations. No new credentials or environment variables are needed.
+
 If the live admin editor reports image storage is not configured, add `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` (or `CLOUDINARY_URL`) to the **Railway backend service's Variables**, then redeploy that service. Values in a local `.env` or in Vercel are not automatically available to Railway. Never use `NEXT_PUBLIC_` for Cloudinary secrets. After configuration is deployed, click **RETRY UPLOAD**, wait for the uploaded preview, then click **PUBLISH HOMEPAGE IMAGE**. A failed upload never enables publishing, and Cancel remains available.
 
 - `GET /api/v1/storefront/settings` — returns the ordered `hero_image_urls` slideshow list, plus `hero_image_url` (the first image or null) for older clients.

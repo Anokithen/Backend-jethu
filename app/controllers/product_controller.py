@@ -3,7 +3,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.extensions import db
 from app.models.product import Product
-from app.services.product_service import find_product, list_products, remove_product, save_product
+from app.services.product_service import find_product, list_products, normalize_product_gallery, remove_product, save_product
 from app.services.image_storage_service import (
     ImageStorageAuthenticationError,
     ImageStorageError,
@@ -16,9 +16,9 @@ FIELDS = {
     "price": "price", "image": "image", "color": "color", "colorName": "color_name",
     "sizes": "sizes", "isNew": "is_new", "bestSeller": "best_seller",
     "description": "description", "material": "material", "fit": "fit",
-    "productType": "product_type",
+    "productType": "product_type", "images": "images",
 }
-REQUIRED = ("slug", "name", "category", "price", "image")
+REQUIRED = ("slug", "name", "category", "price")
 CATEGORIES = {"Women", "Men", "Accessories", "Kids"}
 WOMEN_PRODUCT_TYPES = ("Saree", "Top", "Salwar", "Modern Dress", "Frock", "Skirt", "Blouses", "T-shirt", "Jeans")
 PRODUCT_TYPES_BY_NAME = {value.casefold(): value for value in WOMEN_PRODUCT_TYPES}
@@ -65,8 +65,9 @@ def _values(payload, partial=False, product=None):
             values["product_type"] = None
     if "price" in values and (isinstance(values["price"], bool) or not isinstance(values["price"], int) or values["price"] < 0):
         return None, "Price must be a non-negative integer in LKR."
-    if "image" in values and (not isinstance(values["image"], str) or not 1 <= len(values["image"]) <= 2048 or not values["image"].startswith(("https://", "http://"))):
-        return None, "Image must be an HTTP or HTTPS URL."
+    image_error = normalize_product_gallery(values, product=product, partial=partial)
+    if image_error:
+        return None, image_error
     if "sizes" in values and (not isinstance(values["sizes"], list) or len(values["sizes"]) > 20 or any(not isinstance(s, str) or not s.strip() or len(s) > 30 for s in values["sizes"])):
         return None, "Sizes must be a list of up to 20 non-empty strings."
     for key in ("isNew", "bestSeller"):
