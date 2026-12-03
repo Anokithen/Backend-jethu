@@ -5,6 +5,7 @@ from app.extensions import db
 from app.models.product import Product
 from app.services.product_service import find_product, list_products, remove_product, save_product
 from app.services.image_storage_service import (
+    ImageStorageAuthenticationError,
     ImageStorageError,
     ImageStorageNotConfigured,
     upload_product_image as store_product_image,
@@ -137,8 +138,10 @@ def upload_product_image():
         result = store_product_image(image_data, image.filename)
     except ValueError as error:
         return jsonify({"error": str(error), "error_code": "invalid_image"}), 400
-    except ImageStorageNotConfigured:
-        return jsonify({"error": "Image storage is not configured.", "error_code": "image_storage_unavailable"}), 503
+    except ImageStorageNotConfigured as error:
+        return jsonify({"error": str(error), "error_code": "image_storage_unavailable"}), 503
+    except ImageStorageAuthenticationError:
+        return jsonify({"error": "Cloudinary rejected the image storage credentials. Update the Cloudinary credentials on the Railway backend service and redeploy it.", "error_code": "image_storage_authentication_failed"}), 503
     except ImageStorageError:
         return jsonify({"error": "The image could not be uploaded. Please try again.", "error_code": "image_upload_failed"}), 502
 

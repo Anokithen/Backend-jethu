@@ -30,6 +30,7 @@ The API root is `http://localhost:5000/api/v1/`. Liveness is available at `/heal
 - `AUTO_CREATE_TABLES`: run pending Alembic migrations on direct local startup (defaults on outside Railway); production deployments should run migrations as a release step.
 - `DB_INIT_MAX_ATTEMPTS` and `DB_INIT_RETRY_SECONDS`: local database connection retry settings.
 - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`: server-only credentials required for admin product image uploads.
+- `CLOUDINARY_URL`: alternative to the three separate Cloudinary values, in `cloudinary://<api_key>:<api_secret>@<cloud_name>` format. A complete set of separate values takes precedence. Credentials stay server-side.
 - `CLOUDINARY_PRODUCT_FOLDER`: Cloudinary folder for uploaded product images (default `jethu-fashion/products`).
 - `CLOUDINARY_UPLOAD_TIMEOUT_SECONDS`: upload timeout (default `30` seconds).
 - `PRODUCT_IMAGE_MAX_BYTES`: maximum product image upload size (default `8` MiB).
@@ -97,6 +98,8 @@ For local development, install backend requirements, run the migration, provisio
 Product JSON uses storefront field names (`colorName`, `isNew`, `bestSeller`). Prices are non-negative integer LKR values; images must be HTTP(S) URLs. Categories are `Women`, `Men`, `Accessories`, and `Kids`. Apply migrations with `flask --app run.py db upgrade` before serving product endpoints. Demo orders and checkout remain browser-local; no payment or server-side order processing is provided.
 
 Administrators can upload product photos from the product editor. The browser sends the image to `POST /api/v1/products/upload-image` with the administrator access token; the backend validates JPEG, PNG, and WebP files up to 8 MiB and uploads them to Cloudinary. Configure the Cloudinary credentials in the backend `.env`; the API secret stays server-side. The response contains the Cloudinary HTTPS image URL, which the editor uses for the product preview.
+
+If the live admin editor reports image storage is not configured, add `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` (or `CLOUDINARY_URL`) to the **Railway backend service's Variables**, then redeploy that service. Values in a local `.env` or in Vercel are not automatically available to Railway. Never use `NEXT_PUBLIC_` for Cloudinary secrets. After configuration is deployed, click **RETRY UPLOAD**, wait for the uploaded preview, then click **PUBLISH HOMEPAGE IMAGE**. A failed upload never enables publishing, and Cancel remains available.
 
 - `GET /api/v1/storefront/settings` — returns the public Everyday Edit hero image URL.
 - `PUT /api/v1/admin/storefront-settings/hero-image` — administrator-only; saves a Cloudinary image URL for the homepage. This setting is stored in MySQL.
