@@ -1,9 +1,8 @@
-import secrets
+import re
 
 from flask import current_app, jsonify, request
-from flask_jwt_extended import create_access_token, get_jwt, get_jwt_identity
+from flask_jwt_extended import create_access_token, get_jwt_identity
 from sqlalchemy.exc import IntegrityError
-from werkzeug.security import check_password_hash
 
 from app.extensions import db
 from app.models.user import User
@@ -11,7 +10,12 @@ from app.models.user_activity import WishlistItem, StoreOrder
 from app.models.store_setting import StoreSetting
 from app.services.account_code_service import PURPOSE_RESET, send_account_code, verify_account_code
 from app.services.auth_service import authenticate, find_user, register_customer, set_password
+from app.services.order_service import create_order
 from app.services.email_service import EmailDeliveryError, EmailNotConfigured
+
+
+def _valid_email(value):
+    return isinstance(value, str) and len(value.strip()) <= 254 and re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", value.strip()) is not None
 
 
 def _credentials(payload, include_name=False):
@@ -21,13 +25,13 @@ def _credentials(payload, include_name=False):
     password = payload.get("password")
     name = payload.get("name") if include_name else None
     phone = payload.get("phone") if include_name else None
-    if not isinstance(email, str) or len(email.strip()) > 254 or "@" not in email:
+    if not _valid_email(email):
         return None, "Enter a valid email address."
     if not isinstance(password, str) or not 8 <= len(password) <= 256:
         return None, "Password must contain between 8 and 256 characters."
     if include_name and (not isinstance(name, str) or not name.strip() or len(name.strip()) > 120):
         return None, "Name is required and must be at most 120 characters."
-    if include_name and (not isinstance(phone, str) or not 7 <= len(phone.strip()) <= 20 or not phone.strip().replace("+", "", 1).replace(" ", "").replace("-", "").replace("(", "").replace(")", "").isdigit()):
+    if include_name and (not isinstance(phone, str) or not 7 <= len(phone.strip()) <= 20 or re.fullmatch(r"\+?[0-9 ()-]+", phone.strip()) is None or not 7 <= len(re.sub(r"\D", "", phone)) <= 15):
         return None, "Enter a valid mobile phone number (7 to 20 characters, digits with an optional leading +)."
     return {"email": email.strip().lower(), "password": password, "name": name.strip() if include_name else None, "phone": phone.strip() if include_name else None}, None
 
@@ -86,7 +90,7 @@ def login():
 def request_password_reset():
     payload = request.get_json(silent=True)
     email = payload.get("email") if isinstance(payload, dict) else None
-    if not isinstance(email, str) or len(email.strip()) > 254 or "@" not in email:
+    if not _valid_email(email):
         return jsonify({"error": "Enter a valid email address.", "error_code": "invalid_input"}), 400
     user = User.query.filter_by(email=email.strip().lower()).first()
     if user and not user.is_banned:
@@ -99,7 +103,7 @@ def confirm_password_reset():
     if not isinstance(payload, dict):
         return jsonify({"error": "A JSON object is required.", "error_code": "invalid_input"}), 400
     email, code, password = payload.get("email"), payload.get("code"), payload.get("new_password")
-    if not isinstance(email, str) or "@" not in email or not isinstance(code, str) or len(code) != 6 or not code.isdigit():
+    if not _valid_email(email) or not isinstance(code, str) or len(code) != 6 or not code.isascii() or not code.isdigit():
         return jsonify({"error": "Enter your email and six-digit reset code.", "error_code": "invalid_input"}), 400
     if not isinstance(password, str) or not 8 <= len(password) <= 256:
         return jsonify({"error": "Password must contain between 8 and 256 characters.", "error_code": "invalid_input"}), 400
@@ -179,14 +183,16 @@ def wishlist(action, product_id=None):
     products = payload.get("items") if isinstance(payload, dict) else None
     if not isinstance(products, list) or len(products) > 500:
         return jsonify({"error": "items must be a list of up to 500 products.", "error_code": "invalid_input"}), 400
+    unique_products = {}
     for product in products:
-        if not isinstance(product, dict) or not isinstance(product.get("id"), (str, int)):
+        if not isinstance(product, dict) or type(product.get("id")) not in (str, int) or not 1 <= len(str(product["id"])) <= 80:
             return jsonify({"error": "Each wishlist item must include a product id.", "error_code": "invalid_input"}), 400
+        unique_products[str(product["id"])] = product
     WishlistItem.query.filter_by(user_id=user_id).delete(synchronize_session=False)
-    for product in products:
-        db.session.add(WishlistItem(user_id=user_id, product_id=str(product["id"]), product_snapshot=product))
+    for product_id, product in unique_products.items():
+        db.session.add(WishlistItem(user_id=user_id, product_id=product_id, product_snapshot=product))
     db.session.commit()
-    return jsonify({"items": products}), 200
+    return jsonify({"items": list(unique_products.values())}), 200
 
 
 def save_order():
@@ -196,25 +202,9 @@ def save_order():
     user_id = int(get_jwt_identity())
     payload = request.get_json(silent=True)
     lines = payload.get("lines") if isinstance(payload, dict) else None
-    if not isinstance(lines, list) or not lines or len(lines) > 100:
-        return jsonify({"error": "An order must contain between 1 and 100 items.", "error_code": "invalid_input"}), 400
-    safe_lines, total = [], 0
-    for line in lines:
-        if not isinstance(line, dict):
-            return jsonify({"error": "Invalid order item.", "error_code": "invalid_input"}), 400
-        try:
-            quantity = int(line.get("quantity", 1))
-            price = int(line.get("price"))
-        except (TypeError, ValueError):
-            return jsonify({"error": "Order prices and quantities must be whole numbers.", "error_code": "invalid_input"}), 400
-        if quantity < 1 or quantity > 99 or price < 0 or price > 100_000_000:
-            return jsonify({"error": "Order quantity or price is out of range.", "error_code": "invalid_input"}), 400
-        category = line.get("category", "")
-        safe_lines.append({"id": str(line.get("id", ""))[:80], "name": str(line.get("name", "Item"))[:160], "category": str(category)[:40], "size": str(line.get("size", ""))[:20], "price": price, "quantity": quantity, "image": str(line.get("image", ""))[:2048]})
-        total += price * quantity
-    order = StoreOrder(id=secrets.token_urlsafe(18), user_id=user_id, total=total, lines=safe_lines, status="demo")
-    db.session.add(order)
-    db.session.commit()
+    order, error = create_order(user_id, lines)
+    if error:
+        return jsonify({"error": error, "error_code": "invalid_input"}), 400
     return jsonify({"order": order.public()}), 201
 
 

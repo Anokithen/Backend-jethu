@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from app.extensions import db
 
 
@@ -20,6 +22,7 @@ class Product(db.Model):
     description = db.Column(db.Text, nullable=False, default="")
     material = db.Column(db.String(120), nullable=False, default="")
     fit = db.Column(db.String(80), nullable=False, default="Regular")
+    created_at = db.Column(db.DateTime(timezone=True), nullable=True, default=lambda: datetime.now(timezone.utc))
 
     __table_args__ = (
         db.Index("ix_products_category_type", "category", "product_type"),
@@ -37,4 +40,5 @@ class Product(db.Model):
             "sizes": self.sizes or [], "isNew": self.is_new,
             "bestSeller": self.best_seller, "description": self.description,
             "material": self.material, "fit": self.fit,
+            "createdAt": self.created_at.replace(tzinfo=timezone.utc).isoformat() if self.created_at else None,
         }

@@ -31,7 +31,7 @@ class User(db.Model):
             "email": self.email,
             "role": self.role,
             "is_banned": self.is_banned,
-            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "created_at": self.created_at.replace(tzinfo=timezone.utc).isoformat() if self.created_at else None,
         }
         if include_phone:
             result["phone"] = self.phone

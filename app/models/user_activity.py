@@ -37,5 +37,5 @@ class StoreOrder(db.Model):
             "total": self.total,
             "lines": self.lines or [],
             "status": self.status,
-            "created": self.created_at.isoformat() if self.created_at else None,
+            "created": self.created_at.replace(tzinfo=timezone.utc).isoformat() if self.created_at else None,
         }

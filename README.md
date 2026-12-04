@@ -95,7 +95,15 @@ For local development, install backend requirements, run the migration, provisio
 - `PATCH /api/v1/products/<id>` — administrator only; updates supplied fields.
 - `DELETE /api/v1/products/<id>` — administrator only.
 
-Product JSON uses storefront field names (`colorName`, `isNew`, `bestSeller`). Prices are non-negative integer LKR values; images must be HTTP(S) URLs. Categories are `Women`, `Men`, `Accessories`, and `Kids`. Apply migrations with `flask --app run.py db upgrade` before serving product endpoints. Demo orders and checkout remain browser-local; no payment or server-side order processing is provided.
+Product JSON uses storefront field names (`colorName`, `isNew`, `bestSeller`, `createdAt`). Prices are whole-number LKR values between 0 and 100,000,000; images must be HTTP(S) URLs. Categories are `Women`, `Men`, `Accessories`, and `Kids`. Apply migrations with `flask --app run.py db upgrade` before serving product endpoints. Demo orders persist in the signed-in account, but no payment or live fulfilment is processed.
+
+### QA fixes and deployment
+
+Apply migration `0009_product_created_at` before deploying this frontend/backend pair. It adds a nullable creation timestamp for Newest sorting. Existing products retain null dates; new products receive server-controlled UTC dates. Client-provided `createdAt` values are ignored during creates and edits.
+
+Demo orders now derive names, prices, categories and images from the current database catalogue. Each line must reference an existing product, select an available size, and use a whole-number quantity from 1 to 99. Duplicate lines cannot bypass the per-product/size limit. Unknown/deleted products and oversized totals return a validation error. Browser snapshots and prices do not determine the saved total.
+
+Run isolated regression coverage with `.venv/bin/python -m unittest discover -s tests -v`. Tests use in-memory SQLite and mock external email/image services; they do not verify a deployed MySQL instance or live provider credentials.
 
 Women's products also expose `productType`: `Saree`, `Top`, `Salwar`, `Modern Dress`, `Frock`, `Skirt`, `Blouses`, `T-shirt`, or `Jeans`. The API accepts surrounding whitespace/case differences and stores the canonical label. Creating a women's product or moving a product into Women requires a type. Other categories must leave it empty/null; moving a product out of Women clears its previous type. Legacy unclassified women's products return `productType: null`, remain in the unfiltered catalogue, and support partial updates that omit the type. Explicitly updating a women's type requires a supported choice.
 

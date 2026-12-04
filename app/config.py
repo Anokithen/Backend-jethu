@@ -1,5 +1,6 @@
 import os
 from dotenv import load_dotenv
+from sqlalchemy.engine import URL
 
 load_dotenv()
 
@@ -10,8 +11,9 @@ class Config:
     DB_PORT     = os.getenv("DB_PORT", "3306")
     DB_NAME     = os.getenv("DB_NAME", "rithu")
 
-    SQLALCHEMY_DATABASE_URI = (
-        f"mysql+pymysql://{DB_USERNAME}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
+    SQLALCHEMY_DATABASE_URI = URL.create(
+        "mysql+pymysql", username=DB_USERNAME, password=DB_PASSWORD,
+        host=DB_HOST, port=int(DB_PORT), database=DB_NAME,
     )
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     DEBUG = os.getenv("DEBUG", "False").lower() == "true"
