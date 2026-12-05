@@ -70,7 +70,7 @@ def list_products(category=None, search=None, product_type=None):
     if category:
         query = query.filter_by(category=category)
     if product_type:
-        query = query.filter_by(category="Women", product_type=product_type)
+        query = query.filter_by(product_type=product_type)
     if search:
         query = query.filter(Product.name.ilike(f"%{search}%"))
     return query.order_by(Product.name.asc()).all()

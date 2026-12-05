@@ -83,6 +83,16 @@ class ProductTypeTests(unittest.TestCase):
         for query in ({"productType": "Shoes"}, {"category": "Men", "productType": "Saree"}):
             self.assertEqual(self.client.get("/api/v1/products", query_string=query).status_code, 400)
 
+    def test_mens_type_persists_and_filters_within_the_category(self):
+        response = self.create(category="Men", productType=" t-SHIRT ")
+        self.assertEqual(response.status_code, 201)
+        tee = response.get_json()["product"]
+        self.assertEqual(tee["productType"], "T-shirt")
+        self.create(category="Men", productType="Shirt")
+        self.create(category="Women", productType="T-shirt")
+        listing = self.client.get("/api/v1/products?category=Men&productType=T-shirt")
+        self.assertEqual([item["id"] for item in listing.get_json()["products"]], [tee["id"]])
+
     def test_editing_the_type_changes_the_public_filter(self):
         product = self.create().get_json()["product"]
         response = self.client.patch("/api/v1/products/" + product["id"], json={"productType": "Blouses"}, headers=self.headers["admin"])

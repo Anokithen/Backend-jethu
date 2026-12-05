@@ -23,7 +23,13 @@ FIELDS = {
 REQUIRED = ("slug", "name", "category", "price")
 CATEGORIES = {"Women", "Men", "Accessories", "Kids"}
 WOMEN_PRODUCT_TYPES = ("Saree", "Top", "Salwar", "Modern Dress", "Frock", "Skirt", "Blouses", "T-shirt", "Jeans")
-PRODUCT_TYPES_BY_NAME = {value.casefold(): value for value in WOMEN_PRODUCT_TYPES}
+MEN_PRODUCT_TYPES = ("Shirt", "T-shirt")
+CATEGORY_TYPES = {"Women": WOMEN_PRODUCT_TYPES, "Men": MEN_PRODUCT_TYPES}
+
+
+def normalized_type_for(category, raw_type):
+    choices = CATEGORY_TYPES.get(category, ()) if category else WOMEN_PRODUCT_TYPES + MEN_PRODUCT_TYPES
+    return next((choice for choice in choices if choice.casefold() == raw_type.casefold()), None)
 
 
 def _values(payload, partial=False, product=None):
@@ -56,19 +62,16 @@ def _values(payload, partial=False, product=None):
         if raw_type is not None and not isinstance(raw_type, str):
             return None, "Clothing type must be a supported string."
         normalized_type = raw_type.strip() if isinstance(raw_type, str) else ""
-        if normalized_type and normalized_type.casefold() not in PRODUCT_TYPES_BY_NAME:
-            return None, "Clothing type must be one of: " + ", ".join(WOMEN_PRODUCT_TYPES) + "."
-        values["product_type"] = PRODUCT_TYPES_BY_NAME.get(normalized_type.casefold())
+        values["product_type"] = normalized_type_for(category, normalized_type)
+        if normalized_type and not values["product_type"]:
+            return None, "Choose a supported clothing type for this category."
     if category == "Women":
         # Legacy partial edits may leave an unclassified product unchanged.
         needs_type = not partial or "product_type" in values or ("category" in values and product and product.category != "Women")
         if needs_type and not values.get("product_type"):
             return None, "Choose a clothing type for women's products."
-    else:
-        if values.get("product_type"):
-            return None, "Clothing types are only available for the Women category."
-        if not partial or "category" in values or "product_type" in values:
-            values["product_type"] = None
+    elif product and "category" in values and category != product.category:
+        values.setdefault("product_type", None)
     if "price" in values and (type(values["price"]) is not int or not 0 <= values["price"] <= 100_000_000):
         return None, "Price must be a whole number between 0 and 100,000,000 LKR."
     image_error = normalize_product_gallery(values, product=product, partial=partial)
@@ -100,9 +103,9 @@ def get_products():
         return jsonify({"error": "Unknown category.", "error_code": "invalid_input"}), 400
     if len(search) > 100:
         return jsonify({"error": "Search query must be at most 100 characters.", "error_code": "invalid_input"}), 400
-    product_type = PRODUCT_TYPES_BY_NAME.get(raw_type.casefold())
-    if raw_type and (not product_type or category not in ("", "Women")):
-        return jsonify({"error": "Choose a supported women's clothing type.", "error_code": "invalid_input"}), 400
+    product_type = normalized_type_for(category, raw_type)
+    if raw_type and not product_type:
+        return jsonify({"error": "Choose a supported clothing type for this category.", "error_code": "invalid_input"}), 400
     products = list_products(category or None, search or None, product_type)
     return jsonify({"products": [product.public() for product in products]}), 200
 
