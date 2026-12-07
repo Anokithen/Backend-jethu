@@ -1,9 +1,11 @@
 import os
 import time
+from pathlib import Path
 
 import click
 from flask_migrate import upgrade as migrate_upgrade
 from flask import Flask, jsonify
+from flask.cli import run_command
 from sqlalchemy import inspect, text
 from sqlalchemy.exc import InterfaceError, OperationalError
 
@@ -12,7 +14,7 @@ from app.extensions import cors, db, jwt, migrate
 
 
 def initialize_database(app):
-    """Apply tracked migrations for local direct-run startup when enabled."""
+    """Apply pending migrations before starting a local development server."""
     if not app.config.get("AUTO_CREATE_TABLES", False):
         return
 
@@ -59,7 +61,7 @@ def create_app(config_class=Config):
     @jwt.unauthorized_loader
     def missing_token(_reason):
         return jsonify({"error": "Authentication required.", "error_code": "unauthorized"}), 401
-    migrate.init_app(app, db)
+    migrate.init_app(app, db, directory=Path(app.root_path).parent / "migrations")
     cors.init_app(
         app,
         resources={r"/api/*": {"origins": app.config["FRONTEND_ORIGINS"]}},
@@ -100,10 +102,13 @@ def create_app(config_class=Config):
     def readiness():
         try:
             db.session.execute(text("SELECT 1"))
-            required_tables = {"users", "products", "store_settings", "email_codes", "wishlist_items", "store_orders"}
-            available_tables = set(inspect(db.engine).get_table_names())
-            missing_tables = required_tables - available_tables
-            if missing_tables:
+            inspector = inspect(db.engine)
+            tables = db.metadata.tables
+            columns = inspector.get_multi_columns(filter_names=list(tables))
+            if any(
+                set(table.columns.keys()) - {column["name"] for column in columns.get((table.schema, table.name), [])}
+                for table in tables.values()
+            ):
                 return jsonify({"status": "not_ready", "error": "Database migrations are required."}), 503
         except Exception:
             app.logger.exception("Database readiness check failed")
@@ -131,5 +136,9 @@ def create_app(config_class=Config):
         response.headers.setdefault("Referrer-Policy", "no-referrer")
         return response
 
+    # Flask CLI loads the factory without executing run.py's __main__ block.
+    context = click.get_current_context(silent=True)
+    if context is not None and context.command is run_command:
+        initialize_database(app)
     return app
 

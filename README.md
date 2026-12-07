@@ -12,7 +12,7 @@ pip install -r requirements.txt
 python run.py
 ```
 
-`python run.py` loads `.env`, applies pending migrations automatically in local development, then starts the server. `AUTO_CREATE_TABLES=false` disables this local startup migration behavior. Production deployments should keep automatic startup migrations disabled and run `flask --app run.py db upgrade` once as a release/pre-deploy step.
+Both `python run.py` and `flask --app run.py run` apply pending migrations before starting the local server when `AUTO_CREATE_TABLES=true`. With `AUTO_CREATE_TABLES=false`, apply migrations explicitly using `flask --app run.py db upgrade`. Production deployments should run that upgrade once before starting web workers.
 
 ## Railway deployment
 
