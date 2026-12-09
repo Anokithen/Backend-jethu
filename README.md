@@ -36,7 +36,7 @@ The API root is `http://localhost:5000/api/v1/`. Liveness is available at `/heal
 - `PRODUCT_IMAGE_MAX_BYTES`: maximum product image upload size (default `8` MiB).
 - `JWT_SECRET_KEY`: signing secret; set a stable, high-entropy value before enabling authentication or production deployment.
 - `FRONTEND_ORIGINS`: comma-separated allowed frontend origins; defaults to `http://localhost:3000`. Include the exact Vercel production origin (and any preview origin you use), such as `https://jethu-fashion.vercel.app`; do not include paths. Local browser testing against Railway also requires `http://localhost:3000` in this list. Changing this variable requires a Railway redeploy.
-- `MAX_CONTENT_LENGTH`: maximum request body size in bytes; defaults to 8 MiB.
+- `MAX_CONTENT_LENGTH`: maximum request body size in bytes. Defaults to `PRODUCT_IMAGE_MAX_BYTES` plus 64 KiB for multipart headers. If you set it explicitly, leave room above the image limit.
 - `BREVO_API_KEY` and `EMAIL_FROM`: Brevo API v3 key and verified sender address for password reset messages. The transactional email REST endpoint uses the API key in the `api-key` header; an SMTP relay key is not interchangeable. Keep the API key only in the backend environment. Brevo rejection status and error code/message are logged server-side without logging the key or recipient.
 - `EMAIL_FROM_NAME`: sender display name (default `Jethu Fashion`).
 - `EMAIL_OTP_EXPIRES_MINUTES`: one time code lifetime (default 5 minutes).

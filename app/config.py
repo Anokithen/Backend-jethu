@@ -27,7 +27,9 @@ class Config:
         for origin in os.getenv("FRONTEND_ORIGINS", "http://localhost:3000").split(",")
         if origin.strip().rstrip("/")
     ]
-    MAX_CONTENT_LENGTH = int(os.getenv("MAX_CONTENT_LENGTH", str(8 * 1024 * 1024)))
+    PRODUCT_IMAGE_MAX_BYTES = int(os.getenv("PRODUCT_IMAGE_MAX_BYTES", str(8 * 1024 * 1024)))
+    # The request includes multipart headers as well as the photo bytes.
+    MAX_CONTENT_LENGTH = int(os.getenv("MAX_CONTENT_LENGTH", str(PRODUCT_IMAGE_MAX_BYTES + 64 * 1024)))
     JSON_SORT_KEYS = False
     SQLALCHEMY_ENGINE_OPTIONS = {
         "pool_pre_ping": True,
@@ -48,7 +50,6 @@ class Config:
     CLOUDINARY_URL = os.getenv("CLOUDINARY_URL", "")
     CLOUDINARY_PRODUCT_FOLDER = os.getenv("CLOUDINARY_PRODUCT_FOLDER", "jethu-fashion/products")
     CLOUDINARY_UPLOAD_TIMEOUT_SECONDS = int(os.getenv("CLOUDINARY_UPLOAD_TIMEOUT_SECONDS", "30"))
-    PRODUCT_IMAGE_MAX_BYTES = int(os.getenv("PRODUCT_IMAGE_MAX_BYTES", str(8 * 1024 * 1024)))
     BREVO_API_KEY = os.getenv("BREVO_API_KEY", "")
     EMAIL_FROM = os.getenv("EMAIL_FROM", "")
     EMAIL_FROM_NAME = os.getenv("EMAIL_FROM_NAME", "Jethu Fashion")

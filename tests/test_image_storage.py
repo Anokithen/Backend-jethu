@@ -52,9 +52,35 @@ class ImageStorageTests(unittest.TestCase):
         db.drop_all()
         self.context.pop()
 
-    def upload_request(self):
+    def upload_request(self, data=None):
         return self.client.post("/api/v1/products/upload-image", headers=self.headers,
-                                data={"image": (BytesIO(self.png), "hero.png", "image/png")})
+                                data={"image": (BytesIO(self.png if data is None else data), "hero.png", "image/png")})
+
+    def test_maximum_size_upload_can_be_used_through_product_crud(self):
+        size = self.app.config["PRODUCT_IMAGE_MAX_BYTES"]
+        # The storage mock accepts PNG-signature bytes without decoding the image.
+        data = self.png.ljust(size, b"\0")
+        upload = self.upload_request(data)
+        self.assertEqual(upload.status_code, 201)
+        self.assertEqual(self.upload_request(data + b"\0").get_json()["error_code"], "image_too_large")
+        self.provider.assert_called_once()
+
+        endpoint = "/api/v1/products"
+        slug = "uploaded-shirt"
+        photos = [{"url": upload.get_json()["image_url"], "label": "Front"}]
+        created = self.client.post(endpoint, headers=self.headers, json={
+            "slug": slug, "name": "Uploaded shirt", "price": 4500,
+            "category": "Men", "sizes": ["M"], "images": photos,
+        })
+        self.assertEqual(created.status_code, 201)
+        product = created.get_json()["product"]
+        self.assertEqual(self.client.get(f"{endpoint}/{slug}").get_json()["product"]["images"], photos)
+        edited = self.client.patch(f"{endpoint}/{product['id']}", headers=self.headers, json={"price": 4900})
+        self.assertEqual(edited.status_code, 200)
+        self.assertEqual(edited.get_json()["product"]["price"], 4900)
+        self.assertEqual(edited.get_json()["product"]["images"], photos)
+        self.assertEqual(self.client.delete(f"{endpoint}/{product['id']}", headers=self.headers).status_code, 200)
+        self.assertEqual(self.client.get(f"{endpoint}/{slug}").status_code, 404)
 
     def test_separate_credentials_are_trimmed_and_passed_per_upload(self):
         self.app.config["CLOUDINARY_API_KEY"] = "  test-key\n"
