@@ -10,7 +10,7 @@ from app.models.user_activity import WishlistItem, StoreOrder
 from app.models.store_setting import StoreSetting
 from app.services.account_code_service import PURPOSE_RESET, send_account_code, verify_account_code
 from app.services.auth_service import authenticate, find_user, register_customer, set_password
-from app.services.order_service import create_order
+from app.services.order_service import OrderPriceChanged, create_order
 from app.services.email_service import EmailDeliveryError, EmailNotConfigured
 
 
@@ -202,7 +202,10 @@ def save_order():
     user_id = int(get_jwt_identity())
     payload = request.get_json(silent=True)
     lines = payload.get("lines") if isinstance(payload, dict) else None
-    order, error = create_order(user_id, lines)
+    try:
+        order, error = create_order(user_id, lines)
+    except OrderPriceChanged:
+        return jsonify({"error": "A product price changed. Review your order total and try again.", "error_code": "order_price_changed"}), 409
     if error:
         return jsonify({"error": error, "error_code": "invalid_input"}), 400
     return jsonify({"order": order.public()}), 201

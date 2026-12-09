@@ -24,7 +24,7 @@ FIELDS = {
     "price": "price", "image": "image", "color": "color", "colorName": "color_name",
     "sizes": "sizes", "isNew": "is_new", "bestSeller": "best_seller",
     "description": "description", "material": "material", "fit": "fit",
-    "productType": "product_type", "images": "images",
+    "productType": "product_type", "images": "images", "discountPercent": "discount_percent",
 }
 REQUIRED = ("name", "category", "price")
 CATEGORIES = {"Women", "Men", "Accessories", "Kids"}
@@ -82,6 +82,8 @@ def _values(payload, partial=False, product=None):
         values.setdefault("product_type", None)
     if "price" in values and (type(values["price"]) is not int or not 0 <= values["price"] <= 100_000_000):
         return None, "Price must be a whole number between 0 and 100,000,000 LKR."
+    if "discount_percent" in values and (type(values["discount_percent"]) is not int or not 0 <= values["discount_percent"] <= 100):
+        return None, "Discount must be a whole percentage between 0 and 100."
     image_error = normalize_product_gallery(values, product=product, partial=partial)
     if image_error:
         return None, image_error

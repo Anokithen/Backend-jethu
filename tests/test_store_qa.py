@@ -10,6 +10,7 @@ from alembic.operations import Operations
 from flask_jwt_extended import create_access_token
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import IntegrityError
 from werkzeug.security import generate_password_hash
 
 from app import create_app
@@ -104,6 +105,43 @@ class StoreQATests(TestCase):
         self.assertEqual(len(self.client.get("/api/v1/auth/orders", headers=self.customer_headers).json["orders"]), 1)
         self.assertEqual(len(self.client.get("/api/v1/auth/orders", headers=self.admin_headers).json["orders"]), 0)
 
+    def test_admin_can_create_change_and_remove_discounts(self):
+        self.assertEqual(self.product["discountPercent"], 0)
+        response = self.client.post("/api/v1/products", headers=self.admin_headers, json={
+            "name": "Discounted QA Shirt", "category": "Men", "price": 999,
+            "image": "https://example.test/shirt.webp", "discountPercent": 50,
+        })
+        self.assertEqual(response.status_code, 201)
+        product = response.json["product"]
+        path = "/api/v1/products/" + product["id"]
+        public = self.client.get("/api/v1/products/" + product["slug"]).json["product"]
+        self.assertEqual((public["price"], public["discountPercent"]), (999, 50))
+        self.assertEqual(self.client.patch(path, headers=self.customer_headers, json={"discountPercent": 100}).status_code, 403)
+        for invalid in (True, -1, 101, 2.5, "15", None):
+            with self.subTest(invalid=invalid):
+                response = self.client.patch(path, headers=self.admin_headers, json={"discountPercent": invalid})
+                self.assertEqual(response.status_code, 400)
+        self.assertEqual(self.client.patch(path, headers=self.admin_headers, json={"price": 1000}).json["product"]["discountPercent"], 50)
+        self.assertEqual(self.client.patch(path, headers=self.admin_headers, json={"discountPercent": 0}).json["product"]["discountPercent"], 0)
+
+    def test_checkout_uses_rounded_discounted_prices_and_preserves_order_history(self):
+        path = "/api/v1/products/" + self.product["id"]
+        self.client.patch(path, headers=self.admin_headers, json={"price": 999, "discountPercent": 50})
+        response = self.order(expectedPrice=999)
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json["error_code"], "order_price_changed")
+        self.assertEqual(StoreOrder.query.count(), 0)
+        response = self.order(expectedPrice=500, price=1)
+        self.assertEqual(response.status_code, 201)
+        order = response.json["order"]
+        self.assertEqual((order["lines"][0]["price"], order["total"]), (500, 1000))
+        self.client.patch(path, headers=self.admin_headers, json={"discountPercent": 100})
+        self.assertEqual(self.order(expectedPrice=0).json["order"]["total"], 0)
+        self.client.patch(path, headers=self.admin_headers, json={"discountPercent": 0})
+        self.assertEqual(self.order().json["order"]["total"], 1998)
+        orders = self.client.get("/api/v1/auth/orders", headers=self.customer_headers).json["orders"]
+        self.assertEqual(next(item for item in orders if item["id"] == order["id"]), order)
+
     def test_invalid_sizes_deleted_products_and_non_integer_quantities_are_rejected(self):
         for changes in ({"quantity": True}, {"quantity": 1.5}, {"quantity": "2"}, {"quantity": 100}, {"quantity": 0}, {"size": "XL"}, {"size": None}, {"id": "missing"}):
             with self.subTest(changes=changes):
@@ -166,6 +204,24 @@ class StoreQATests(TestCase):
                 migration.upgrade()
             self.assertIn("created_at", {column["name"] for column in inspect(connection).get_columns("products")})
             self.assertEqual(connection.execute(text("SELECT id, created_at FROM products")).one(), ("existing", None))
+        engine.dispose()
+
+    def test_product_discount_migration_defaults_existing_rows_and_enforces_range(self):
+        path = Path(__file__).resolve().parents[1] / "migrations/versions/0010_product_discounts.py"
+        spec = importlib.util.spec_from_file_location("product_discount_migration", path)
+        migration = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(migration)
+        engine = create_engine("sqlite://")
+        with engine.begin() as connection:
+            connection.execute(text("CREATE TABLE products (id VARCHAR(80) PRIMARY KEY, price INTEGER NOT NULL)"))
+            connection.execute(text("INSERT INTO products VALUES ('existing', 4900)"))
+            with Operations.context(MigrationContext.configure(connection)):
+                migration.upgrade()
+                self.assertEqual(connection.execute(text("SELECT price, discount_percent FROM products")).one(), (4900, 0))
+                with self.assertRaises(IntegrityError):
+                    connection.execute(text("UPDATE products SET discount_percent = 101"))
+                migration.downgrade()
+                self.assertEqual(connection.execute(text("SELECT * FROM products")).one(), ("existing", 4900))
         engine.dispose()
 
     def test_database_url_keeps_special_password_characters(self):

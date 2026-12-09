@@ -103,7 +103,11 @@ When creating a product, leave `slug` blank or omit it to generate the product U
 
 Apply migration `0009_product_created_at` before deploying this frontend/backend pair. It adds a nullable creation timestamp for Newest sorting. Existing products retain null dates; new products receive server-controlled UTC dates. Client-provided `createdAt` values are ignored during creates and edits.
 
+Product responses include `discountPercent`. Administrators can set it on create or update to a whole percentage from 0 to 100. A value of 0 removes the discount. Omitting it on create defaults to 0, and omitting it on update keeps the saved discount. The `price` field remains the regular price. The sale unit price is rounded to the nearest whole rupee, with halves rounded up. Apply migration `0010_product_discounts` with `flask --app run.py db upgrade` before deploying the discount editor. Existing products start with a 0% discount.
+
 Demo orders now derive names, prices, categories and images from the current database catalogue. Each line must reference an existing product, select an available size, and use a whole-number quantity from 1 to 99. Duplicate lines cannot bypass the per-product/size limit. Unknown/deleted products and oversized totals return a validation error. Browser snapshots and prices do not determine the saved total.
+
+Orders save the discounted unit price in each line and use it to calculate the total. A client can send an optional `expectedPrice` with each line. If it differs from the current unit price, checkout returns `409 order_price_changed` so the customer can review the updated total before placing the order.
 
 Run isolated regression coverage with `.venv/bin/python -m unittest discover -s tests -v`. Tests use in-memory SQLite and mock external email/image services; they do not verify a deployed MySQL instance or live provider credentials.
 
