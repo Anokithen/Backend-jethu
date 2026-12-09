@@ -1,11 +1,17 @@
 import re
 
 from flask import current_app, jsonify, request
-from sqlalchemy.exc import IntegrityError
-
-from app.extensions import db
 from app.models.product import Product
-from app.services.product_service import find_product, list_products, normalize_product_gallery, remove_product, save_product
+from app.services.product_service import (
+    MAX_SLUG_LENGTH,
+    ProductSlugConflict,
+    create_catalog_product,
+    find_product,
+    list_products,
+    normalize_product_gallery,
+    remove_product,
+    save_product,
+)
 from app.services.image_storage_service import (
     ImageStorageAuthenticationError,
     ImageStorageError,
@@ -20,7 +26,7 @@ FIELDS = {
     "description": "description", "material": "material", "fit": "fit",
     "productType": "product_type", "images": "images",
 }
-REQUIRED = ("slug", "name", "category", "price")
+REQUIRED = ("name", "category", "price")
 CATEGORIES = {"Women", "Men", "Accessories", "Kids"}
 WOMEN_PRODUCT_TYPES = ("Saree", "Top", "Salwar", "Modern Dress", "Frock", "Skirt", "Blouses", "T-shirt", "Jeans")
 MEN_PRODUCT_TYPES = ("Shirt", "T-shirt")
@@ -48,10 +54,12 @@ def _values(payload, partial=False, product=None):
         missing = [key for key in REQUIRED if key not in values]
         if missing:
             return None, "Required fields: " + ", ".join(missing) + "."
-    if "slug" in values and (not isinstance(values["slug"], str) or not 1 <= len(values["slug"].strip()) <= 160):
-        return None, "Slug must contain 1 to 160 characters."
-    if "slug" in values and (values["slug"].strip() in (".", "..") or any(char in values["slug"] for char in "/\\") or any(ord(char) < 32 for char in values["slug"])):
-        return None, "Slug must be one URL segment without slashes or control characters."
+    if "slug" in values:
+        slug = values["slug"]
+        if not isinstance(slug, str) or len(slug.strip()) > MAX_SLUG_LENGTH or (partial and not slug.strip()):
+            return None, f"Slug must contain 1 to {MAX_SLUG_LENGTH} characters."
+        if slug.strip() in (".", "..") or any(char in slug for char in "/\\") or any(ord(char) < 32 for char in slug):
+            return None, "Slug must be one URL segment without slashes or control characters."
     if "name" in values and (not isinstance(values["name"], str) or not 1 <= len(values["name"].strip()) <= 160):
         return None, "Name must contain 1 to 160 characters."
     if "category" in values and (not isinstance(values["category"], str) or values["category"] not in CATEGORIES):
@@ -121,12 +129,9 @@ def create_product():
     values, error = _values(request.get_json(silent=True))
     if error:
         return jsonify({"error": error, "error_code": "invalid_input"}), 400
-    values["id"] = "p-" + __import__("uuid").uuid4().hex
-    product = Product()
     try:
-        save_product(product, values)
-    except IntegrityError:
-        db.session.rollback()
+        product = create_catalog_product(values)
+    except ProductSlugConflict:
         return jsonify({"error": "A product with this slug already exists.", "error_code": "slug_exists"}), 409
     return jsonify({"product": product.public()}), 201
 
@@ -140,8 +145,7 @@ def update_product(product_id):
         return jsonify({"error": error, "error_code": "invalid_input"}), 400
     try:
         save_product(product, values)
-    except IntegrityError:
-        db.session.rollback()
+    except ProductSlugConflict:
         return jsonify({"error": "A product with this slug already exists.", "error_code": "slug_exists"}), 409
     return jsonify({"product": product.public()}), 200
 

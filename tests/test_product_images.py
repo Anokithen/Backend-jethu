@@ -52,6 +52,37 @@ class ProductGalleryTests(unittest.TestCase):
     def create(self, **changes):
         return self.client.post("/api/v1/products", json=self.payload(**changes), headers=self.headers["admin"])
 
+    def test_blank_and_missing_slugs_generate_distinct_urls_for_the_same_name(self):
+        name = "பட்டு சேலை"
+        payload = self.payload(name=name)
+        del payload["slug"]
+        first = self.client.post("/api/v1/products", json=payload, headers=self.headers["admin"])
+        second = self.create(name=name, slug="")
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(second.status_code, 201)
+        first_product = first.get_json()["product"]
+        second_product = second.get_json()["product"]
+        self.assertEqual(first_product["slug"], "பட்டு-சேலை")
+        self.assertTrue(second_product["slug"].startswith("பட்டு-சேலை-"))
+        for saved in (first_product, second_product):
+            detail = self.client.get("/api/v1/products/" + saved["slug"])
+            self.assertEqual(detail.get_json()["product"]["id"], saved["id"])
+        rejection = self.create(name="Different item", slug=first_product["slug"])
+        self.assertEqual(rejection.status_code, 409)
+        self.assertEqual(rejection.get_json()["error_code"], "slug_exists")
+
+    def test_automatic_slug_collisions_keep_the_slug_within_column_length(self):
+        name = "A" * 160
+        first = self.create(name=name, slug="")
+        second = self.create(name=name, slug="")
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(second.status_code, 201)
+        first_slug = first.get_json()["product"]["slug"]
+        second_slug = second.get_json()["product"]["slug"]
+        self.assertEqual(len(first_slug), 160)
+        self.assertEqual(len(second_slug), 160)
+        self.assertNotEqual(first_slug, second_slug)
+
     def test_all_views_persist_in_order_and_the_first_is_the_cover(self):
         response = self.create()
         self.assertEqual(response.status_code, 201)

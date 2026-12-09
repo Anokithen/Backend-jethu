@@ -1,9 +1,25 @@
+import re
+from unicodedata import category, normalize
 from urllib.parse import urlsplit
+from uuid import uuid4
+
+from sqlalchemy.exc import IntegrityError
 
 from app.extensions import db
 from app.models.product import Product
 
 MAX_PRODUCT_IMAGES = 10
+MAX_SLUG_LENGTH = 160
+
+
+class ProductSlugConflict(Exception):
+    pass
+
+
+def _slug_from_name(name):
+    characters = normalize("NFC", name.lower())
+    slug = "".join(char if char.isalnum() or category(char).startswith("M") else "-" for char in characters)
+    return re.sub(r"-+", "-", slug).strip("-")[:MAX_SLUG_LENGTH].rstrip("-") or "product"
 
 
 def _image_url(value):
@@ -80,11 +96,37 @@ def find_product(product_id):
     return db.session.get(Product, product_id)
 
 
+def create_catalog_product(values):
+    identifier = uuid4().hex
+    attributes = {**values, "id": f"p-{identifier}"}
+    if attributes.get("slug"):
+        return save_product(Product(), attributes)
+
+    base = _slug_from_name(attributes["name"])
+    attributes["slug"] = base
+    try:
+        return save_product(Product(), attributes)
+    except ProductSlugConflict:
+        # The database decides uniqueness, including requests that insert concurrently.
+        suffix = f"-{identifier}"
+        prefix = base[:MAX_SLUG_LENGTH - len(suffix)].rstrip("-")
+        attributes["slug"] = f"{prefix}{suffix}"
+        return save_product(Product(), attributes)
+
+
 def save_product(product, values):
     for key, value in values.items():
         setattr(product, key, value)
     db.session.add(product)
-    db.session.commit()
+    product_id = product.id
+    try:
+        db.session.commit()
+    except IntegrityError as exc:
+        db.session.rollback()
+        slug = values.get("slug")
+        if slug and Product.query.filter(Product.slug == slug, Product.id != product_id).first():
+            raise ProductSlugConflict from exc
+        raise
     return product
 
 

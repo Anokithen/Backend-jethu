@@ -97,6 +97,8 @@ For local development, install backend requirements, run the migration, provisio
 
 Product JSON uses storefront field names (`colorName`, `isNew`, `bestSeller`, `createdAt`). Prices are whole-number LKR values between 0 and 100,000,000; images must be HTTP(S) URLs. Categories are `Women`, `Men`, `Accessories`, and `Kids`. Apply migrations with `flask --app run.py db upgrade` before serving product endpoints. Demo orders persist in the signed-in account, but no payment or live fulfilment is processed.
 
+When creating a product, leave `slug` blank or omit it to generate the product URL from its name. The API adds a suffix if the generated slug is already in use. An explicit slug must be unique. Deploy this API before the frontend that submits blank slugs. No database migration is required for automatic slugs.
+
 ### QA fixes and deployment
 
 Apply migration `0009_product_created_at` before deploying this frontend/backend pair. It adds a nullable creation timestamp for Newest sorting. Existing products retain null dates; new products receive server-controlled UTC dates. Client-provided `createdAt` values are ignored during creates and edits.
